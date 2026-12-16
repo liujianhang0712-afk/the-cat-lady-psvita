@@ -12,9 +12,6 @@ $Deps = Join-Path $Root 'deps\sdl2-vita-install'
 
 $env:VITASDK = $Vitasdk
 $env:PATH = "$Vitasdk\bin;$CMakeBin;$NinjaBin;$env:PATH"
-$env:TMP = Join-Path $Root '.cache\tmp'
-$env:TEMP = $env:TMP
-New-Item -ItemType Directory -Force $env:TMP | Out-Null
 
 # Python with Pillow, for make_livearea.py.
 #
@@ -69,15 +66,29 @@ if ($mapped -notmatch [regex]::Escape($SubstDrive + '\: =>')) {
 }
 $P = 'P:\'
 
+# The toolchain cannot handle the non-ASCII project path. Use the ASCII subst
+# drive for temp files too: the LTO probe runs a compiler from TEMP and failed
+# when TEMP pointed at the Unicode project path, which silently disabled LTO
+# and produced an ELF that vita-elf-create rejects with "Invalid relocation
+# type 25".
+$env:TMP = 'P:\.cache\tmp'
+$env:TEMP = $env:TMP
+New-Item -ItemType Directory -Force $env:TMP | Out-Null
+
 Write-Host "=== [1/4] configure AGS for Vita ==="
+# Use the ASCII subst drive for all paths handed to CMake. The project root
+# contains non-ASCII characters; CMake/ld cannot reliably handle them in
+# generated link lines (ld reports the .a files as missing).
+$PDeps = 'P:/deps/sdl2-vita-install'
+$PToolchain = ($Toolchain -replace '\\','/') -replace '^[A-Za-z]:', 'P:'
 & cmake -S "${P}src\ags-vita" -B "${P}build\ags-vita" -G Ninja `
-    "-DCMAKE_TOOLCHAIN_FILE=$( ($Toolchain -replace '\\','/') )" `
+    "-DCMAKE_TOOLCHAIN_FILE=$PToolchain" `
     -DCMAKE_BUILD_TYPE=Release `
-    "-DCMAKE_PREFIX_PATH=$( ($Deps -replace '\\','/') )" `
+    "-DCMAKE_PREFIX_PATH=$PDeps" `
     -DAGS_USE_LOCAL_SDL2=ON -DAGS_USE_LOCAL_SDL2_SOUND=ON `
     -DAGS_BUILD_TOOLS=OFF -DAGS_TESTS=OFF -DAGS_BUILTIN_PLUGINS=ON `
     -DAGS_NO_VIDEO_PLAYER=OFF `
-    "-DSDL2_DIR=$( ($Deps -replace '\\','/') )/lib/cmake/SDL2"
+    "-DSDL2_DIR=$PDeps/lib/cmake/SDL2"
 if ($LASTEXITCODE -ne 0) { throw "cmake configure failed" }
 
 Write-Host "=== [2/4] build ==="

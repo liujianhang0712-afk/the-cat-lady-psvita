@@ -19,8 +19,26 @@
 > **注意：目前只测试了游戏开头的场景，并没有跑完全程。**
 > 后续章节、存档/读档、长流程稳定性、视频播放等均未完整验证，可能会遇到卡关、崩溃或画面/音频异常。
 > 当前版本仅在一台 PS Vita 1000 上测试过，PS Vita 2000 与 PS TV 尚未测试。
-> **目前还没有做中文汉化**，游戏内文本仍为原版（英文）；汉化版本尚未适配。
+> **v0.2 起支持中文汉化**：安装 v0.2 发布页的可选汉化包，然后在游戏里选择
+> **OPTIONS → LANGUAGE → 德语** 即可。默认仍为英文，需要手动切换。
 > 欢迎在 Issues 中反馈问题（请附上场景、操作步骤与现象）。
+
+## 中文汉化（v0.2 新增）
+
+v0.2 增加了中文汉化包（PC 版 V0.3 汉化：`German.tra` + 14 个 `agsfnt*.ttf`
+字体），并在引擎里支持语言切换与记住选择。
+
+1. 解压 `TheCatLady-ChinesePack.zip`，把 `German.tra` 和
+   `agsfnt0.ttf` … `agsfnt13.ttf` 复制到 `ux0:data/TheCatLady/game/`
+   （有同名文件就覆盖）。
+2. 启动游戏，进入 **OPTIONS → LANGUAGE → 德语**。
+3. 选择会被记住，下次启动就是中文。切回英文：同菜单选 **ENGLISH**，或把
+   `ux0:data/TheCatLady/config/acsetup.cfg` 中 `[language]` 下的
+   `translation=German` 改为 `translation=`。
+
+汉化包来自 PC 版 V0.3 中文补丁（作者：繁世空城，V0.3 由 Hugerock 润色），
+不包含游戏本体资源。完整安装说明见
+[src/release/README.zh-CN.md](src/release/README.zh-CN.md)。
 
 ## 目录结构
 

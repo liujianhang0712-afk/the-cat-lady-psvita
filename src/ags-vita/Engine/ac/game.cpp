@@ -16,6 +16,8 @@
 #include "platform/platform.h"
 #if AGS_PLATFORM_OS_VITA
 #include <cstring>
+#include <string>
+#include <vector>
 #include <psp2/io/fcntl.h>
 #endif
 #include "ac/common.h"
@@ -1045,12 +1047,162 @@ const char* Game_GetTranslationFilename() {
     return CreateNewScriptString(get_translation_name());
 }
 
+#if AGS_PLATFORM_OS_VITA
+// Persist the language selected through the in-game menu.
+//
+// On desktop AGS only changes the runtime translation; the choice is lost on
+// restart. The Vita build stores it in the port's config file
+// (ux0:data/TheCatLady/config/acsetup.cfg), which the engine reads again on the
+// next launch.
+//
+// This intentionally does not use IniUtil::Merge: that helper rewrites the file
+// with the platform's own line endings while parsing line endings away, and a
+// config whose [language] section was written with CRLF ended up with a second
+// duplicate section on the next save. A tiny dedicated writer keeps the file
+// stable: it replaces the single `translation=` line in the single `[language]`
+// section, appends the section when missing, and writes LF-only.
+static void vita_save_translation_setting(const String &translation)
+{
+    static const char *const kCfgPath = "ux0:data/TheCatLady/config/acsetup.cfg";
+    static const char *const kTempCfgPath = "ux0:data/TheCatLady/config/acsetup.cfg.tmp";
+    std::string old_text;
+    if (FILE *rf = fopen(kCfgPath, "rb"))
+    {
+        fseek(rf, 0, SEEK_END);
+        const long sz = ftell(rf);
+        fseek(rf, 0, SEEK_SET);
+        if (sz > 0)
+        {
+            old_text.resize(static_cast<size_t>(sz));
+            const size_t got = fread(&old_text[0], 1, static_cast<size_t>(sz), rf);
+            old_text.resize(got);
+        }
+        fclose(rf);
+    }
+
+    std::vector<std::string> lines;
+    {
+        std::string cur;
+        for (char ch : old_text)
+        {
+            if (ch == '\n')
+            {
+                if (!cur.empty() && cur.back() == '\r')
+                    cur.pop_back();
+                lines.push_back(cur);
+                cur.clear();
+            }
+            else
+            {
+                cur.push_back(ch);
+            }
+        }
+        if (!cur.empty())
+        {
+            if (cur.back() == '\r')
+                cur.pop_back();
+            lines.push_back(cur);
+        }
+    }
+
+    auto is_lang_header = [](const std::string &line) -> bool
+    {
+        std::string t = line;
+        while (!t.empty() && (t.front() == ' ' || t.front() == '\t'))
+            t.erase(t.begin());
+        while (!t.empty() && (t.back() == ' ' || t.back() == '\t'))
+            t.pop_back();
+        return t.size() == 10 && t[0] == '[' && t[9] == ']' &&
+            ags_stricmp(t.c_str(), "[language]") == 0;
+    };
+
+    std::vector<std::string> out;
+    bool in_lang = false;
+    bool have_lang = false;
+    bool wrote = false;
+    const std::string kv = std::string("translation=") + translation.GetCStr();
+    for (const auto &line : lines)
+    {
+        if (is_lang_header(line))
+        {
+            if (in_lang && !wrote)
+            {
+                out.push_back(kv);
+                wrote = true;
+            }
+            in_lang = true;
+            have_lang = true;
+            out.push_back("[language]");
+            continue;
+        }
+        if (!line.empty() && line.front() == '[')
+            in_lang = false;
+        if (in_lang && line.compare(0, 12, "translation=") == 0)
+        {
+            if (!wrote)
+            {
+                out.push_back(kv);
+                wrote = true;
+            }
+            continue;
+        }
+        out.push_back(line);
+    }
+    if (in_lang && !wrote)
+    {
+        out.push_back(kv);
+        wrote = true;
+    }
+    if (!have_lang)
+    {
+        out.push_back("[language]");
+        out.push_back(kv);
+        wrote = true;
+    }
+
+    if (FILE *wf = fopen(kTempCfgPath, "wb"))
+    {
+        for (const auto &line : out)
+        {
+            fwrite(line.c_str(), 1, line.size(), wf);
+            fputc('\n', wf);
+        }
+        fclose(wf);
+        // On a real device fopen("wb") truncates, but Vita3K's HLE did not:
+        // writing a shorter file left the old tail in place (which looked
+        // like a duplicated [language] section). Replace the file explicitly
+        // through a temp file instead of relying on truncation semantics.
+        File::DeleteFile(kCfgPath);
+#if defined(__vita__)
+        // Use the native Vita rename API; POSIX rename() may not be wired to
+        // ux0: on newlib the same way sceIoRename is.
+        const bool replaced = (sceIoRename(kTempCfgPath, kCfgPath) == 0);
+#else
+        const bool replaced = File::RenameFile(kTempCfgPath, kCfgPath, true);
+#endif
+        if (replaced)
+            platform->WriteStdOut("[vita] saved translation='%s' to %s",
+                translation.GetCStr(), kCfgPath);
+        else
+            platform->WriteStdOut("[vita] failed to replace %s after save", kCfgPath);
+    }
+    else
+    {
+        platform->WriteStdOut("[vita] failed to save translation='%s' to %s",
+            translation.GetCStr(), kCfgPath);
+    }
+}
+#endif
+
 int Game_ChangeTranslation(const char *newFilename)
 {
     if ((newFilename == nullptr) || (newFilename[0] == 0))
     { // switch back to default translation
         close_translation();
         usetup.Translation = "";
+#if AGS_PLATFORM_OS_VITA
+        vita_save_translation_setting("");
+#endif
         GUIE::MarkForTranslationUpdate();
         return 1;
     }
@@ -1062,6 +1214,9 @@ int Game_ChangeTranslation(const char *newFilename)
     if (game.GameInfo.count("dev_error_text") > 0)
         play.SetGameErrorText(get_translation(game.GameInfo["dev_error_text"].GetCStr()));
     usetup.Translation = newFilename;
+#if AGS_PLATFORM_OS_VITA
+    vita_save_translation_setting(newFilename);
+#endif
     GUIE::MarkForTranslationUpdate();
     return 1;
 }

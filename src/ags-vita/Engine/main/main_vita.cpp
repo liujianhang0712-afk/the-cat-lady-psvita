@@ -283,7 +283,7 @@ static void vita_write_default_config()
     // the settings appeared to do nothing. Storing a revision line lets an
     // existing config be recognised as stale and regenerated once, without
     // ever touching a config the user edited by hand beyond the first upgrade.
-    static const char kConfigRev[] = "# config-rev: 8\r\n";
+    static const char kConfigRev[] = "# config-rev: 9\r\n";
     bool need_write = true;
     if (vita_file_exists(path))
     {
@@ -296,7 +296,7 @@ static void vita_write_default_config()
             if (got > 0)
             {
                 head[got] = '\0';
-                need_write = (strstr(head, "config-rev: 8") == nullptr);
+                need_write = (strstr(head, "config-rev: 9") == nullptr);
             }
         }
         if (!need_write)
@@ -365,7 +365,14 @@ static void vita_write_default_config()
         // the process right after "Starting game". AGS's own --novideo switch
         // is used for this (see the argument handling in main()). Set
         // video=1 to re-enable it once the decoder is fixed.
-        "video=0\r\n";
+        "video=0\r\n"
+        // Language is English by default. Selecting a language in the game's
+        // own menu persists the choice here (Game_ChangeTranslation), and this
+        // file is read again on the next launch. The Chinese fan translation
+        // is shipped as German.tra + agsfnt*.ttf in the game data directory;
+        // selecting "German" in the menu enables it.
+        "[language]\r\n"
+        "translation=\r\n";
 
     const int len = static_cast<int>(sizeof(cfg) - 1);
     const int written = sceIoWrite(fd, cfg, len);

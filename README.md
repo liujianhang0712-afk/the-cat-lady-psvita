@@ -20,9 +20,28 @@ Installation guide (English/Chinese): [src/release/README.md](src/release/README
 > Later chapters, saving/loading, long-session stability and video playback are not fully verified;
 > you may encounter blockers, crashes, or graphics/audio issues.
 > This version has only been tested on a single PS Vita 1000; PS Vita 2000 and PS TV are untested.
-> **Chinese localization has not been done yet** — in-game text is still the original English, and the
-> Chinese fan-translated data is not supported yet.
+> **Chinese localization is supported since v0.2** — install the optional
+> Chinese pack from the v0.2 release and pick **德语** under
+> **OPTIONS → LANGUAGE**. The game still starts in English unless you switch.
 > Please report problems via Issues (include the scene, steps to reproduce, and what you observed).
+
+## Chinese localization (v0.2)
+
+The v0.2 release adds a Chinese fan-translation pack (PC V0.3 translation,
+`German.tra` + 14 `agsfnt*.ttf` fonts) and engine-side support for switching
+languages and remembering the choice.
+
+1. Extract `TheCatLady-ChinesePack.zip` and copy `German.tra` and
+   `agsfnt0.ttf` … `agsfnt13.ttf` into `ux0:data/TheCatLady/game/`
+   (overwrite the existing fonts if present).
+2. Start the game and go to **OPTIONS → LANGUAGE → 德语**.
+3. The choice is remembered; the next launch starts in Chinese. To switch back,
+   pick **ENGLISH** there or set `translation=` under `[language]` in
+   `ux0:data/TheCatLady/config/acsetup.cfg`.
+
+The pack comes from the PC V0.3 Chinese fan translation by 繁世空城 (polished by
+Hugerock) and contains no game assets of its own. See
+[src/release/README.md](src/release/README.md) for the full install guide.
 
 ## Repository layout
 

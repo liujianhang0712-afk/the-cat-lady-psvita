@@ -86,6 +86,19 @@ seconds before exiting, telling you exactly which folder it looked in.
 On first launch the port writes its configuration to
 `ux0:data/TheCatLady/config/acsetup.cfg`.
 
+### Chinese localization (optional pack)
+
+The game starts in English. To get the Chinese interface and dialogue, copy
+`German.tra` and `agsfnt0.ttf` … `agsfnt13.ttf` from the Chinese pack into
+`ux0:data/TheCatLady/game/` (overwriting the bundled fonts), then choose
+**OPTIONS → LANGUAGE → 德语** in the game's main menu. The choice is remembered
+on the next launch. To switch back to English, pick ENGLISH there or change
+`translation=German` to `translation=` under `[language]` in
+`ux0:data/TheCatLady/config/acsetup.cfg`.
+
+The pack is made from the PC V0.3 Chinese fan translation (`German.tra` plus
+`agsfnt*.ttf`) and contains no game assets of its own.
+
 ### About the intro movie
 
 **OGV video playback is disabled by default.** The video decode path currently

@@ -82,6 +82,18 @@ ux0:data/TheCatLady/
 首次启动会自动生成配置文件
 `ux0:data/TheCatLady/config/acsetup.cfg`。
 
+### 中文化（可选汉化包）
+
+默认是英文。想要中文界面与对白，把汉化包里的 `German.tra` 和
+`agsfnt0.ttf` … `agsfnt13.ttf` 复制到 `ux0:data/TheCatLady/game/`
+（覆盖同名文件），然后在游戏主菜单里选择 **OPTIONS → LANGUAGE → 德语**。
+选择会被记住，下次启动仍是中文。切换回英文：同菜单选 ENGLISH，或把
+`ux0:data/TheCatLady/config/acsetup.cfg` 中 `[language]` 下的
+`translation=German` 改为 `translation=`。
+
+汉化包由 PC 版现成的 V0.3 中文补丁（`German.tra` + `agsfnt*.ttf`）组成，
+不包含游戏本体资源。
+
 ### 关于片头动画
 
 **片头动画（OGV 视频）当前默认关闭。** 视频解码路径存在缺陷会导致崩溃，
