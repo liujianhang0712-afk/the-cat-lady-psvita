@@ -96,8 +96,14 @@ on the next launch. To switch back to English, pick ENGLISH there or change
 `translation=German` to `translation=` under `[language]` in
 `ux0:data/TheCatLady/config/acsetup.cfg`.
 
-The pack is made from the PC V0.3 Chinese fan translation (`German.tra` plus
-`agsfnt*.ttf`) and contains no game assets of its own.
+**Source and credits:** the translation and fonts are not this port's work.
+They are taken from the PC V0.3 Chinese fan-translation patch by **繁世空城**
+(Bilibili / Xiaohongshu / 小黑盒), with V0.3 text polishing by **Hugerock**.
+Its `汉化说明.txt` states that the patch is a free personal fan translation:
+redistribution is welcome, but commercial use is not. This port only
+repackages the patch's `German.tra` and `agsfnt*.ttf` for the Vita without
+re-translating or editing the text. The pack contains no game assets of its own;
+all credit for the Chinese text and fonts goes to the original authors.
 
 ### About the intro movie
 

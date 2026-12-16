@@ -36,8 +36,16 @@ v0.2 增加了中文汉化包（PC 版 V0.3 汉化：`German.tra` + 14 个 `agsf
    `ux0:data/TheCatLady/config/acsetup.cfg` 中 `[language]` 下的
    `translation=German` 改为 `translation=`。
 
-汉化包来自 PC 版 V0.3 中文补丁（作者：繁世空城，V0.3 由 Hugerock 润色），
-不包含游戏本体资源。完整安装说明见
+### 汉化包来源与致谢
+
+**汉化译文和中文字体都不是本移植版作者制作的。** 它们来自 PC 版 V0.3 民间汉化
+补丁：汉化作者 **繁世空城**（B 站、小黑盒、小红书同名），V0.3 文本润色
+**Hugerock**。原补丁的 `汉化说明.txt` 写明这是个人汉化，免费分享、欢迎转载，
+但切勿用于商业目的。
+
+本移植版只是把该补丁里的 `German.tra` 和 `agsfnt0.ttf` … `agsfnt13.ttf`
+重新打包成 Vita 用的汉化包，**没有重新翻译或修改译文**。汉化包不包含游戏本体
+资源；中文文本与字体的功劳归原作者所有。完整安装说明见
 [src/release/README.zh-CN.md](src/release/README.zh-CN.md)。
 
 ## 目录结构

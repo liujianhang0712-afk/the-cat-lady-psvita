@@ -39,8 +39,19 @@ languages and remembering the choice.
    pick **ENGLISH** there or set `translation=` under `[language]` in
    `ux0:data/TheCatLady/config/acsetup.cfg`.
 
-The pack comes from the PC V0.3 Chinese fan translation by 繁世空城 (polished by
-Hugerock) and contains no game assets of its own. See
+### Credits and source of the Chinese pack
+
+**The translation and the CJK fonts are not the work of this port's author.**
+They come from the PC V0.3 Chinese fan-translation patch by **繁世空城** (same
+name on Bilibili, Xiaohongshu and 小黑盒), with V0.3 text polishing by
+**Hugerock**. Details are in that patch's `汉化说明.txt`: it is a personal fan
+translation shared for free — redistribution is welcome, but it must not be
+used for commercial purposes.
+
+This port only repackages the patch's `German.tra` and `agsfnt0.ttf` …
+`agsfnt13.ttf` for the Vita; the text was not re-translated or edited.
+The pack contains no game assets of its own. All credit for the Chinese text
+and fonts belongs to the original authors. See
 [src/release/README.md](src/release/README.md) for the full install guide.
 
 ## Repository layout
