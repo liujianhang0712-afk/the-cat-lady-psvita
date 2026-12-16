@@ -12,6 +12,13 @@
 用户安装说明（中/英）：[src/release/README.zh-CN.md](src/release/README.zh-CN.md) ·
 [src/release/README.md](src/release/README.md)
 
+## 当前状态与测试范围
+
+> **注意：目前只测试了游戏开头的场景，并没有跑完全程。**
+> 后续章节、存档/读档、长流程稳定性、视频播放等均未完整验证，可能会遇到卡关、崩溃或画面/音频异常。
+> 当前版本仅在一台 PS Vita 1000 上测试过，PS Vita 2000 与 PS TV 尚未测试。
+> 欢迎在 Issues 中反馈问题（请附上场景、操作步骤与现象）。
+
 ## 目录结构
 
 | 路径 | 内容 |
