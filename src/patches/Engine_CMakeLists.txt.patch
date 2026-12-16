@@ -1,0 +1,124 @@
+﻿git : warning: in the working copy of 'P:\deps\ags-3.6.3\Engine\CMakeLists.txt', LF will be replaced by CRLF the next t
+ime Git touches it
+所在位置 行:26 字符: 10
++     $d = git diff --no-index --unified=3 -- "$a" "$b" 2>&1
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'P:\src\ags-vita\Engine\CMakeLists.txt', LF will be replaced by CRLF the next time Git 
+touches it
+diff --git "a/P:\\deps\\ags-3.6.3\\Engine\\CMakeLists.txt" "b/P:\\src\\ags-vita\\Engine\\CMakeLists.txt"
+index 5e4b0a5..3cc916b 100644
+--- "a/P:\\deps\\ags-3.6.3\\Engine\\CMakeLists.txt"
++++ "b/P:\\src\\ags-vita\\Engine\\CMakeLists.txt"
+@@ -1,4 +1,4 @@
+-# Engine
++﻿# Engine
+ # -----------------------------------------------------------------------------
+ 
+ if (NOT ANDROID)
+@@ -304,8 +304,6 @@ target_sources(engine
+     game/viewport.cpp
+     game/viewport.h
+     gfx/ali3dexception.h
+-    gfx/ali3dogl.cpp
+-    gfx/ali3dogl.h
+     gfx/ali3dsw.cpp
+     gfx/ali3dsw.h
+     gfx/blender.cpp
+@@ -322,12 +320,8 @@ target_sources(engine
+     gfx/gfxfilter.h
+     gfx/gfxfilter_aad3d.cpp
+     gfx/gfxfilter_aad3d.h
+-    gfx/gfxfilter_aaogl.cpp
+-    gfx/gfxfilter_aaogl.h
+     gfx/gfxfilter_d3d.cpp
+     gfx/gfxfilter_d3d.h
+-    gfx/gfxfilter_ogl.cpp
+-    gfx/gfxfilter_ogl.h
+     gfx/gfxfilter_scaling.cpp
+     gfx/gfxfilter_scaling.h
+     gfx/gfxfilter_sdl_renderer.cpp
+@@ -336,7 +330,6 @@ target_sources(engine
+     gfx/gfxfilter_aa_sdl_renderer.h
+     gfx/gfxmodelist.h
+     gfx/graphicsdriver.h
+-    gfx/ogl_headers.h
+     gui/animatingguibutton.cpp
+     gui/animatingguibutton.h
+     gui/cscidialog.cpp
+@@ -470,6 +463,9 @@ target_sources(engine
+ 
+     platform/bsd/acplbsd.cpp
+ 
++    platform/vita/acplvita.cpp
++    platform/vita/vita_input.cpp
++
+     platform/windows/win_ex_handling.cpp
+     platform/windows/win_ex_handling.h
+     platform/windows/minidump.cpp
+@@ -540,14 +536,21 @@ if (AGS_BUILD_STR)
+ endif()
+ 
+ 
+-target_link_libraries(engine PUBLIC 
+-    AGS::Common 
+-    ${CMAKE_DL_LIBS} 
+-    Allegro::Allegro 
++# CMAKE_DL_LIBS expands to "dl" on many systems; VitaSDK has no libdl (no
++# dynamic loading), and the engine performs no dlopen() on Vita.
++set(AGS_DL_LIBS "")
++if (NOT VITA)
++    set(AGS_DL_LIBS ${CMAKE_DL_LIBS})
++endif()
++
++target_link_libraries(engine PUBLIC
++    AGS::Common
++    ${AGS_DL_LIBS}
++    Allegro::Allegro
+     Cda::Cda
+     External::OpenAL
+     ${SDL2_LIBRARY}
+-    SDL2_sound::SDL2_sound
++    ${AGS_SDL2_SOUND_TARGET}
+ )
+ 
+ if(NOT AGS_DISABLE_THREADS)
+@@ -556,6 +559,11 @@ endif()
+ 
+ if (AGS_OPENGLES2)
+     target_link_libraries(engine PUBLIC EGL GLESv2 Glad::GladGLES2)
++elseif (VITA)
++    # Vita uses the AGS software renderer presented by SDL2's "VITA gxm"
++    # renderer. The engine never opens a GL context, so glad (and its dlfcn
++    # dependency, which newlib does not provide) is not needed at all.
++    message(STATUS "VITA: not linking glad (no OpenGL renderer on Vita)")
+ else()
+     target_link_libraries(engine PUBLIC Glad::Glad)
+ endif (AGS_OPENGLES2)
+@@ -608,12 +616,19 @@ set_target_properties(ags PROPERTIES
+ 
+ target_include_directories(ags PRIVATE .)
+ 
+-target_sources(ags
+-    PRIVATE
+-    main/main_sdl2.cpp
+-)
++if (VITA)
++    # Vita has its own entry point: it bootstraps the runtime, points AGS at
++    # ux0:data/TheCatLady/game, and then calls the regular ags_entry_point().
++    target_sources(ags PRIVATE main/main_vita.cpp)
++else()
++    target_sources(ags PRIVATE main/main_sdl2.cpp)
++endif()
+ 
+-target_link_libraries(ags PRIVATE engine ${SDL2MAIN_LIBRARY})
++if (VITA)
++    target_link_libraries(ags PRIVATE engine)
++else()
++    target_link_libraries(ags PRIVATE engine ${SDL2MAIN_LIBRARY})
++endif()
+ 
+ if (LINUX)
+     # We may override `allegro_icon` and `load_midi_pf` depending on the version

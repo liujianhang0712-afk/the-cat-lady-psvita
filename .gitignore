@@ -1,0 +1,35 @@
+# ===== Game assets (copyrighted; never commit) =====
+/assets/
+/build/vita3k-ux0/
+
+# ===== Local toolchains, downloaded archives and build outputs =====
+/tools/
+/downloads/
+/build/
+/out/
+.cache/
+.home/
+
+# ===== Upstream third-party sources (fetched at build time) =====
+/deps/ags-3.4.1/
+/deps/ags-3.6.3/
+/deps/SDL2-2.30.11/
+/deps/SDL_sound/
+
+# Prebuilt SDL2/SDL_sound for Vita: required by build-vita.ps1.
+# Commit it so a fresh clone can build without bootstrapping SDL2.
+# (Remove these two lines if you would rather document the bootstrap steps.)
+# /deps/sdl2-vita-install/
+
+# ===== Generated / temporary files =====
+**/__pycache__/
+*.pyc
+/src/ags-vita/Engine/main/vita_build_stamp.h
+
+# ===== Logs, dumps, screenshots and packages =====
+/logs/*.png
+/logs/*.txt
+*.vpk
+*.dmp
+*.psp2dmp
+*.log

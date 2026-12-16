@@ -1,0 +1,105 @@
+﻿git : warning: in the working copy of 'P:\deps\ags-3.6.3\Common\platform\platform.h', LF will be replaced by CRLF the n
+ext time Git touches it
+所在位置 行:26 字符: 10
++     $d = git diff --no-index --unified=3 -- "$a" "$b" 2>&1
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+diff --git "a/P:\\deps\\ags-3.6.3\\Common\\platform\\platform.h" "b/P:\\src\\ags-vita\\Common\\platform\\platform.h"
+index ebf59b8..eda1757 100644
+--- "a/P:\\deps\\ags-3.6.3\\Common\\platform\\platform.h"
++++ "b/P:\\src\\ags-vita\\Common\\platform\\platform.h"
+@@ -24,6 +24,19 @@
+     #define AGS_PLATFORM_OS_ANDROID    (1)
+     #define AGS_PLATFORM_OS_IOS        (0)
+     #define AGS_PLATFORM_OS_PSP        (0)
++    #define AGS_PLATFORM_OS_VITA       (0)
++
++    #define AGS_PLATFORM_OS_EMSCRIPTEN (0)
++    #define AGS_PLATFORM_OS_FREEBSD    (0)
++#elif defined(__psp2__) || defined(__vita__)
++    // PlayStation Vita (VitaSDK defines __psp2__; __vita__ is a fallback).
++    #define AGS_PLATFORM_OS_WINDOWS    (0)
++    #define AGS_PLATFORM_OS_LINUX      (0)
++    #define AGS_PLATFORM_OS_MACOS      (0)
++    #define AGS_PLATFORM_OS_ANDROID    (0)
++    #define AGS_PLATFORM_OS_IOS        (0)
++    #define AGS_PLATFORM_OS_PSP        (0)
++    #define AGS_PLATFORM_OS_VITA       (1)
+     #define AGS_PLATFORM_OS_EMSCRIPTEN (0)
+     #define AGS_PLATFORM_OS_FREEBSD    (0)
+ #elif defined(_WIN32)
+@@ -34,6 +47,8 @@
+     #define AGS_PLATFORM_OS_ANDROID    (0)
+     #define AGS_PLATFORM_OS_IOS        (0)
+     #define AGS_PLATFORM_OS_PSP        (0)
++    #define AGS_PLATFORM_OS_VITA       (0)
++
+     #define AGS_PLATFORM_OS_EMSCRIPTEN (0)
+     #define AGS_PLATFORM_OS_FREEBSD    (0)
+ #elif defined(__APPLE__)
+@@ -55,6 +70,7 @@
+         #define AGS_PLATFORM_OS_ANDROID    (0)
+         #define AGS_PLATFORM_OS_IOS        (1)
+         #define AGS_PLATFORM_OS_PSP        (0)
++    #define AGS_PLATFORM_OS_VITA       (0)
+         #define AGS_PLATFORM_OS_EMSCRIPTEN (0)
+         #define AGS_PLATFORM_OS_FREEBSD    (0)
+     #elif TARGET_OS_IOS || TARGET_OS_IPHONE
+@@ -64,6 +80,7 @@
+         #define AGS_PLATFORM_OS_ANDROID    (0)
+         #define AGS_PLATFORM_OS_IOS        (1)
+         #define AGS_PLATFORM_OS_PSP        (0)
++    #define AGS_PLATFORM_OS_VITA       (0)
+         #define AGS_PLATFORM_OS_EMSCRIPTEN (0)
+         #define AGS_PLATFORM_OS_FREEBSD    (0)
+     #elif TARGET_OS_OSX || TARGET_OS_MAC
+@@ -73,6 +90,7 @@
+         #define AGS_PLATFORM_OS_ANDROID    (0)
+         #define AGS_PLATFORM_OS_IOS        (0)
+         #define AGS_PLATFORM_OS_PSP        (0)
++    #define AGS_PLATFORM_OS_VITA       (0)
+         #define AGS_PLATFORM_OS_EMSCRIPTEN (0)
+         #define AGS_PLATFORM_OS_FREEBSD    (0)
+     #else
+@@ -85,6 +103,7 @@
+     #define AGS_PLATFORM_OS_ANDROID    (0)
+     #define AGS_PLATFORM_OS_IOS        (0)
+     #define AGS_PLATFORM_OS_PSP        (0)
++    #define AGS_PLATFORM_OS_VITA       (0)
+     #define AGS_PLATFORM_OS_EMSCRIPTEN (0)
+     #define AGS_PLATFORM_OS_FREEBSD    (0)
+ #elif defined(__EMSCRIPTEN__)
+@@ -94,6 +113,7 @@
+     #define AGS_PLATFORM_OS_ANDROID    (0)
+     #define AGS_PLATFORM_OS_IOS        (0)
+     #define AGS_PLATFORM_OS_PSP        (0)
++    #define AGS_PLATFORM_OS_VITA       (0)
+     #define AGS_PLATFORM_OS_EMSCRIPTEN (1)
+     #define AGS_PLATFORM_OS_FREEBSD    (0)
+ #elif defined(__FreeBSD__)
+@@ -103,6 +123,7 @@
+     #define AGS_PLATFORM_OS_ANDROID    (0)
+     #define AGS_PLATFORM_OS_IOS        (0)
+     #define AGS_PLATFORM_OS_PSP        (0)
++    #define AGS_PLATFORM_OS_VITA       (0)
+     #define AGS_PLATFORM_OS_EMSCRIPTEN (0)
+     #define AGS_PLATFORM_OS_FREEBSD    (1)
+ #else
+@@ -163,10 +184,14 @@
+                         AGS_PLATFORM_OS_LINUX   || \
+                         AGS_PLATFORM_OS_FREEBSD || \
+                         AGS_PLATFORM_OS_MACOS)
+-#define AGS_PLATFORM_MOBILE ((AGS_PLATFORM_OS_ANDROID) || (AGS_PLATFORM_OS_IOS))
++#define AGS_PLATFORM_MOBILE ((AGS_PLATFORM_OS_ANDROID) || (AGS_PLATFORM_OS_IOS) || (AGS_PLATFORM_OS_VITA))
+ 
+ #define AGS_SUPPORT_MULTIDISPLAY (AGS_PLATFORM_DESKTOP)
+ #define AGS_HAS_DIRECT3D (AGS_PLATFORM_OS_WINDOWS)
++// NOTE: Vita is deliberately NOT listed as an OpenGL platform. The engine
++// renders through AGS's software renderer, which blits a streaming texture
++// via SDL_Renderer; SDL2's Vita backend supplies a hardware-accelerated
++// "VITA gxm" renderer, so AGS never needs a GL context of its own.
+ #define AGS_HAS_OPENGL (AGS_PLATFORM_OS_WINDOWS    || \
+                         AGS_PLATFORM_OS_ANDROID    || \
+                         AGS_PLATFORM_OS_IOS        || \

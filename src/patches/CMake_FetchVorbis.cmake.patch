@@ -1,0 +1,33 @@
+﻿git : warning: in the working copy of 'P:\deps\ags-3.6.3\CMake\FetchVorbis.cmake', LF will be replaced by CRLF the next
+ time Git touches it
+所在位置 行:26 字符: 10
++     $d = git diff --no-index --unified=3 -- "$a" "$b" 2>&1
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'P:\src\ags-vita\CMake\FetchVorbis.cmake', LF will be replaced by CRLF the next time Gi
+t touches it
+diff --git "a/P:\\deps\\ags-3.6.3\\CMake\\FetchVorbis.cmake" "b/P:\\src\\ags-vita\\CMake\\FetchVorbis.cmake"
+index d0cebc8..7fe38c6 100644
+--- "a/P:\\deps\\ags-3.6.3\\CMake\\FetchVorbis.cmake"
++++ "b/P:\\src\\ags-vita\\CMake\\FetchVorbis.cmake"
+@@ -1,8 +1,17 @@
++# Vita port: prefer the archives we already downloaded into downloads/.
++set(_ags_local_dl "${CMAKE_SOURCE_DIR}/../downloads")
++
+ FetchContent_GetProperties(vorbis_content)
+ if(NOT vorbis_content_POPULATED)
++  if(EXISTS "${_ags_local_dl}/vorbis.tar.xz")
++    set(_vorbis_url "${_ags_local_dl}/vorbis.tar.xz")
++    message(STATUS "vorbis: using local archive ${_vorbis_url}")
++  else()
++    set(_vorbis_url "https://github.com/xiph/vorbis/releases/download/v1.3.7/libvorbis-1.3.7.tar.xz")
++  endif()
+   FetchContent_Populate(vorbis_content
+           DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+-          URL https://github.com/xiph/vorbis/releases/download/v1.3.7/libvorbis-1.3.7.tar.xz
++          URL ${_vorbis_url}
+           URL_HASH MD5=50902641d358135f06a8392e61c9ac77
+   )
+   file(COPY Engine/libsrc/vorbis/CMakeLists.txt DESTINATION ${vorbis_content_SOURCE_DIR})

@@ -1,0 +1,93 @@
+﻿git : warning: in the working copy of 'P:\deps\ags-3.6.3\Common\libsrc\freetype-2.1.3\builds\unix\ftsystem.c', LF will 
+be replaced by CRLF the next time Git touches it
+所在位置 行:26 字符: 10
++     $d = git diff --no-index --unified=3 -- "$a" "$b" 2>&1
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'P:\src\ags-vita\Common\libsrc\freetype-2.1.3\builds\unix\ftsystem.c', LF will be repla
+ced by CRLF the next time Git touches it
+diff --git "a/P:\\deps\\ags-3.6.3\\Common\\libsrc\\freetype-2.1.3\\builds\\unix\\ftsystem.c" "b/P:\\src\\ags-vita\\Common\\libsrc\\freetype-2.1.3\\builds\\unix\\ftsystem.c"
+index df1122e..96a0b10 100644
+--- "a/P:\\deps\\ags-3.6.3\\Common\\libsrc\\freetype-2.1.3\\builds\\unix\\ftsystem.c"
++++ "b/P:\\src\\ags-vita\\Common\\libsrc\\freetype-2.1.3\\builds\\unix\\ftsystem.c"
+@@ -30,10 +30,20 @@
+ #include <unistd.h>
+ #endif
+ 
++/* PlayStation Vita (VitaSDK/newlib) has no <sys/mman.h>. FreeType only uses
++ * mmap as an optimisation for reading font files; the fallback path below
++ * (plain read()) produces identical results, so define FT_VITA_NO_MMAP and
++ * skip the mapping code entirely. */
++#if defined(__psp2__) || defined(__vita__)
++#define FT_VITA_NO_MMAP 1
++#endif
++
++#ifndef FT_VITA_NO_MMAP
+ #include <sys/mman.h>
+ #ifndef MAP_FILE
+ #define MAP_FILE  0x00
+ #endif
++#endif
+ 
+ #ifdef MUNMAP_USES_VOIDP
+ #define MUNMAP_ARG_CAST  void *
+@@ -193,7 +203,13 @@
+   FT_CALLBACK_DEF( void )
+   ft_close_stream( FT_Stream  stream )
+   {
++#ifndef FT_VITA_NO_MMAP
+     munmap( (MUNMAP_ARG_CAST)stream->descriptor.pointer, stream->size );
++#else
++    /* No mmap on Vita: the stream was read into memory, so free it. */
++    if ( stream->descriptor.pointer )
++      free( stream->descriptor.pointer );
++#endif
+ 
+     stream->descriptor.pointer = NULL;
+     stream->size               = 0;
+@@ -245,6 +261,7 @@
+ 
+     stream->size = stat_buf.st_size;
+     stream->pos  = 0;
++#ifndef FT_VITA_NO_MMAP
+     stream->base = (unsigned char *)mmap( NULL,
+                                           stream->size,
+                                           PROT_READ,
+@@ -262,6 +279,35 @@
+     close( file );
+ 
+     stream->descriptor.pointer = stream->base;
++#else
++    /* Vita: no mmap. Read the whole font file into a heap buffer; FreeType's
++     * stream interface treats stream->base as a read-only memory image. */
++    {
++      unsigned char *buf = (unsigned char *)malloc( (size_t)stream->size );
++      if ( !buf )
++        goto Fail_Map;
++
++      {
++        long  done = 0;
++        while ( done < (long)stream->size )
++        {
++          long  got = (long)read( file, buf + done,
++                                  (size_t)( stream->size - done ) );
++          if ( got <= 0 )
++          {
++            free( buf );
++            goto Fail_Map;
++          }
++          done += got;
++        }
++      }
++
++      close( file );
++
++      stream->base               = buf;
++      stream->descriptor.pointer = buf;
++    }
++#endif
+     stream->pathname.pointer   = (char*)filepathname;
+ 
+     stream->close = ft_close_stream;

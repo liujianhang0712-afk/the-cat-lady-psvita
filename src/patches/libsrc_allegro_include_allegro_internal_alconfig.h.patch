@@ -1,0 +1,34 @@
+﻿git : warning: in the working copy of 'P:\deps\ags-3.6.3\libsrc\allegro\include\allegro\internal\alconfig.h', LF will b
+e replaced by CRLF the next time Git touches it
+所在位置 行:26 字符: 10
++     $d = git diff --no-index --unified=3 -- "$a" "$b" 2>&1
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'P:\src\ags-vita\libsrc\allegro\include\allegro\internal\alconfig.h', LF will be replac
+ed by CRLF the next time Git touches it
+diff --git "a/P:\\deps\\ags-3.6.3\\libsrc\\allegro\\include\\allegro\\internal\\alconfig.h" "b/P:\\src\\ags-vita\\libsrc\\allegro\\include\\allegro\\internal\\alconfig.h"
+index a3c9a25..63a7d9b 100644
+--- "a/P:\\deps\\ags-3.6.3\\libsrc\\allegro\\include\\allegro\\internal\\alconfig.h"
++++ "b/P:\\src\\ags-vita\\libsrc\\allegro\\include\\allegro\\internal\\alconfig.h"
+@@ -28,6 +28,10 @@
+ /* autodetect platform */
+ #if defined(__ANDROID__) || defined(ANDROID)
+    #define ALLEGRO_ANDROID
++#elif defined(__psp2__) || defined(__vita__)
++   /* PlayStation Vita (VitaSDK). No Allegro driver is used by the AGS Vita
++    * port, only the software bitmap/blitter core. */
++   #define ALLEGRO_VITA
+ #elif defined(_MSC_VER)
+    #define ALLEGRO_MSVC
+ #elif defined(__APPLE__)
+@@ -75,6 +79,8 @@
+       #include "allegro/platform/alioscfg.h"
+    #elif defined ALLEGRO_ANDROID
+       #include "allegro/platform/alandcfg.h"
++   #elif defined ALLEGRO_VITA
++      #include "allegro/platform/alvitacfg.h"
+    #else
+       #error platform not supported
+    #endif

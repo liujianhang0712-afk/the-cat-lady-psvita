@@ -1,0 +1,59 @@
+﻿git : warning: in the working copy of 'P:\deps\ags-3.6.3\Common\util\stdio_compat.c', LF will be replaced by CRLF the n
+ext time Git touches it
+所在位置 行:26 字符: 10
++     $d = git diff --no-index --unified=3 -- "$a" "$b" 2>&1
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'P:\src\ags-vita\Common\util\stdio_compat.c', LF will be replaced by CRLF the next time
+ Git touches it
+diff --git "a/P:\\deps\\ags-3.6.3\\Common\\util\\stdio_compat.c" "b/P:\\src\\ags-vita\\Common\\util\\stdio_compat.c"
+index c67378e..dcb7639 100644
+--- "a/P:\\deps\\ags-3.6.3\\Common\\util\\stdio_compat.c"
++++ "b/P:\\src\\ags-vita\\Common\\util\\stdio_compat.c"
+@@ -22,6 +22,13 @@
+ #include "platform/windows/windows.h"
+ #include <io.h>
+ #include <shlwapi.h>
++#elif AGS_PLATFORM_OS_VITA
++#include <errno.h>
++#include <fcntl.h>
++#include <unistd.h>
++#include <string.h>
++#include <psp2/io/fcntl.h>
++#include <psp2/io/stat.h>
+ #else // POSIX
+ #include <errno.h>
+ #include <fcntl.h>
+@@ -100,6 +107,17 @@ int  ags_file_exists(const char *path)
+     WCHAR wstr[MAX_PATH_SZ];
+     MultiByteToWideChar(CP_UTF8, 0, path, -1, wstr, MAX_PATH_SZ);
+     return PathFileExistsW(wstr) && !PathIsDirectoryW(wstr);
++#elif AGS_PLATFORM_OS_VITA
++    /* Vita device paths ("ux0:...", "app0:...") must be queried through
++     * sceIoGetstat; newlib's stat() does not understand them and reports
++     * ENOENT for every such path. That made File::IsFile() fail for the
++     * multi-file library parts (TheCatLady.001/.002) and for room files, so
++     * the engine could not open them. */
++    SceIoStat st;
++    memset(&st, 0, sizeof(st));
++    if (sceIoGetstat(path, &st) < 0)
++        return 0;
++    return SCE_S_ISREG(st.st_mode) ? 1 : 0;
+ #else // POSIX
+     struct stat path_stat;
+     if (stat(path, &path_stat) != 0) {
+@@ -115,6 +133,12 @@ int ags_directory_exists(const char *path)
+     WCHAR wstr[MAX_PATH_SZ];
+     MultiByteToWideChar(CP_UTF8, 0, path, -1, wstr, MAX_PATH_SZ);
+     return PathFileExistsW(wstr) && PathIsDirectoryW(wstr);
++#elif AGS_PLATFORM_OS_VITA
++    SceIoStat st;
++    memset(&st, 0, sizeof(st));
++    if (sceIoGetstat(path, &st) < 0)
++        return 0;
++    return SCE_S_ISDIR(st.st_mode) ? 1 : 0;
+ #else // POSIX
+     struct stat path_stat;
+     if (stat(path, &path_stat) != 0) {

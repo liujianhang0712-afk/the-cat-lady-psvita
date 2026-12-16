@@ -1,0 +1,47 @@
+﻿git : warning: in the working copy of 'P:\deps\ags-3.6.3\Engine\ac\sys_events.cpp', LF will be replaced by CRLF the nex
+t time Git touches it
+所在位置 行:26 字符: 10
++     $d = git diff --no-index --unified=3 -- "$a" "$b" 2>&1
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'P:\src\ags-vita\Engine\ac\sys_events.cpp', LF will be replaced by CRLF the next time G
+it touches it
+diff --git "a/P:\\deps\\ags-3.6.3\\Engine\\ac\\sys_events.cpp" "b/P:\\src\\ags-vita\\Engine\\ac\\sys_events.cpp"
+index 7945041..aa458a8 100644
+--- "a/P:\\deps\\ags-3.6.3\\Engine\\ac\\sys_events.cpp"
++++ "b/P:\\src\\ags-vita\\Engine\\ac\\sys_events.cpp"
+@@ -1,4 +1,4 @@
+-//=============================================================================
++﻿//=============================================================================
+ //
+ // Adventure Game Studio (AGS)
+ //
+@@ -30,6 +30,13 @@
+ #include "util/utf8.h"
+ 
+ using namespace AGS::Common;
++
++#if AGS_PLATFORM_OS_VITA
++// Implemented in Engine/platform/vita/vita_input.cpp
++namespace AGS { namespace Engine { namespace VitaInput {
++    void Poll();
++} } }
++#endif
+ using namespace AGS::Engine;
+ 
+ extern SystemConfig gl_SysConfig;
+@@ -1167,6 +1174,12 @@ void sys_evt_process_one(const SDL_Event &event) {
+ }
+ 
+ void sys_evt_process_pending(void) {
++#if AGS_PLATFORM_OS_VITA
++    // Vita has no keyboard or mouse: translate the pad into cursor motion and
++    // mouse/keyboard events before the engine drains the SDL queue. This is the
++    // single injection point, so every other input path stays untouched.
++    AGS::Engine::VitaInput::Poll();
++#endif
+     SDL_Event event;
+     while (SDL_PollEvent(&event)) {
+         sys_evt_process_one(event);

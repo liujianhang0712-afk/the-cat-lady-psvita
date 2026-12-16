@@ -1,0 +1,98 @@
+﻿git : warning: in the working copy of 'P:\deps\ags-3.6.3\CMakeLists.txt', LF will be replaced by CRLF the next time Git
+ touches it
+所在位置 行:26 字符: 10
++     $d = git diff --no-index --unified=3 -- "$a" "$b" 2>&1
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'P:\src\ags-vita\CMakeLists.txt', LF will be replaced by CRLF the next time Git touches
+ it
+diff --git "a/P:\\deps\\ags-3.6.3\\CMakeLists.txt" "b/P:\\src\\ags-vita\\CMakeLists.txt"
+index a98df69..5ec989f 100644
+--- "a/P:\\deps\\ags-3.6.3\\CMakeLists.txt"
++++ "b/P:\\src\\ags-vita\\CMakeLists.txt"
+@@ -88,6 +88,10 @@ elseif (${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
+     set(EMSCRIPTEN TRUE)
+ elseif (${CMAKE_SYSTEM_NAME} MATCHES "FreeBSD")
+     set(FREEBSD TRUE)
++elseif (${CMAKE_SYSTEM_NAME} MATCHES "Generic" AND DEFINED VITA)
++    # PlayStation Vita cross-compile through the VitaSDK toolchain file, which
++    # sets CMAKE_SYSTEM_NAME to "Generic". VITA is exported by vita.toolchain.cmake.
++    set(VITA TRUE)
+ else()
+     message(FATAL_ERROR "Unsupported system: ${CMAKE_SYSTEM_NAME}")
+ endif ()
+@@ -103,6 +107,7 @@ message( "MACOS:" ${MACOS} )
+ message( "ANDROID:" ${ANDROID} )
+ message( "EMSCRIPTEN:" ${EMSCRIPTEN} )
+ message( "FREEBSD:" ${FREEBSD} )
++message( "VITA:" ${VITA} )
+ message("----------------------------------------")
+ message( "AGS_DESKTOP:" ${AGS_DESKTOP} )
+ message("----------------------------------------")
+@@ -298,7 +303,45 @@ endif()
+ if(NOT AGS_USE_LOCAL_SDL2_SOUND)
+     include(FetchSDL_Sound)
+ else()
+-    find_package(SDL2_sound REQUIRED)
++    # The SDL2_sound install produced by our Vita cross-build ships a config
++    # file that only includes "SDL2_sound-shared-targets.cmake" /
++    # "SDL2_sound-static-targets.cmake", while the generated files are actually
++    # named "...-static-static-targets.cmake". The package therefore reports
++    # itself found but defines no imported target. Define the target we need
++    # explicitly from the known install layout (verified: libSDL2_sound.a and
++    # include/SDL2/SDL_sound.h both exist).
++    find_package(SDL2_sound QUIET)
++    if(NOT TARGET SDL2_sound::SDL2_sound)
++        if(TARGET SDL2_sound::SDL2_sound-static)
++            add_library(SDL2_sound::SDL2_sound ALIAS SDL2_sound::SDL2_sound-static)
++        else()
++            # The Vita toolchain sets CMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY,
++            # which makes find_library search *only* inside the sysroot and
++            # ignore our local install prefix. Use the known absolute paths
++            # instead (both verified to exist).
++            set(_sdl2sound_prefix "${CMAKE_PREFIX_PATH}")
++            set(_sdl2sound_lib "${_sdl2sound_prefix}/lib/libSDL2_sound.a")
++            set(_sdl2sound_inc "${_sdl2sound_prefix}/include/SDL2")
++            if(NOT EXISTS "${_sdl2sound_lib}")
++                message(FATAL_ERROR "SDL2_sound static library not found at "
++                                    "${_sdl2sound_lib}")
++            endif()
++            if(NOT EXISTS "${_sdl2sound_inc}/SDL_sound.h")
++                message(FATAL_ERROR "SDL_sound.h not found under "
++                                    "${_sdl2sound_inc}")
++            endif()
++            add_library(SDL2_sound::SDL2_sound UNKNOWN IMPORTED GLOBAL)
++            set_target_properties(SDL2_sound::SDL2_sound PROPERTIES
++                IMPORTED_LOCATION "${_sdl2sound_lib}"
++                INTERFACE_INCLUDE_DIRECTORIES "${_sdl2sound_inc}")
++            message(STATUS "SDL2_sound: imported target from ${_sdl2sound_lib}")
++        endif()
++    endif()
++    if(TARGET SDL2_sound::SDL2_sound-static)
++        set(AGS_SDL2_SOUND_TARGET SDL2_sound::SDL2_sound-static CACHE INTERNAL "" FORCE)
++    else()
++        set(AGS_SDL2_SOUND_TARGET SDL2_sound::SDL2_sound CACHE INTERNAL "" FORCE)
++    endif()
+ endif()
+ 
+ if(AGS_USE_LOCAL_OGG)
+@@ -354,10 +397,16 @@ set(FREETYPE_LIBRARIES FreeType::FreeType)
+ add_subdirectory(Common/libsrc/alfont-2.0.9     EXCLUDE_FROM_ALL)
+ add_subdirectory(Common)
+ 
++# apeg provides MPEG-1 *and* Theora(OGV) decoding for AGS's video player.
++# The Cat Lady ships one OGV movie (s7lo800.ogv), so this is required even
++# though there is no AVI/MPG content in the game. apeg is pure C plus Ogg/
++# Vorbis/Theora and Allegro, all of which build for Vita.
+ add_subdirectory(Engine/libsrc/apeg-1.2.1       EXCLUDE_FROM_ALL)
+ if(AGS_OPENGLES2)
+     add_subdirectory(Engine/libsrc/glad-gles2       EXCLUDE_FROM_ALL)
+-else()
++elseif(NOT VITA)
++    # Vita does not use OpenGL at all (software renderer + SDL2 gxm); glad
++    # depends on <dlfcn.h>, which newlib/VitaSDK does not provide.
+     add_subdirectory(Engine/libsrc/glad             EXCLUDE_FROM_ALL)
+ endif()
+ add_subdirectory(Engine/libsrc/libcda-0.5       EXCLUDE_FROM_ALL)

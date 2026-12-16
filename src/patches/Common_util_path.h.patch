@@ -1,0 +1,28 @@
+﻿git : warning: in the working copy of 'P:\deps\ags-3.6.3\Common\util\path.h', LF will be replaced by CRLF the next time
+ Git touches it
+所在位置 行:26 字符: 10
++     $d = git diff --no-index --unified=3 -- "$a" "$b" 2>&1
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'P:\src\ags-vita\Common\util\path.h', LF will be replaced by CRLF the next time Git tou
+ches it
+diff --git "a/P:\\deps\\ags-3.6.3\\Common\\util\\path.h" "b/P:\\src\\ags-vita\\Common\\util\\path.h"
+index dc877cc..af42c71 100644
+--- "a/P:\\deps\\ags-3.6.3\\Common\\util\\path.h"
++++ "b/P:\\src\\ags-vita\\Common\\util\\path.h"
+@@ -23,6 +23,13 @@
+ #if AGS_PLATFORM_OS_WINDOWS
+ #define PATH_ALT_SEPARATOR      ('\\')
+ #define PATH_DEVICE_SEPARATOR   (':')
++#elif AGS_PLATFORM_OS_VITA
++// Vita device paths look like "ux0:data/...", "app0:/...", "savedata0:...".
++// Treat ':' as a device separator so such paths are recognised as ABSOLUTE;
++// otherwise AGS considers them relative and concatenates them onto the current
++// directory (producing e.g. "ux0:/data/.../game/ux0:data/...").
++#define PATH_ALT_SEPARATOR      ('/')
++#define PATH_DEVICE_SEPARATOR   (':')
+ #else
+ #define PATH_ALT_SEPARATOR      ('/')
+ #define PATH_DEVICE_SEPARATOR   ('\0')

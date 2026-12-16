@@ -1,0 +1,12 @@
+prefix=P:/deps/sdl2-vita-install
+exec_prefix=${prefix}
+libdir=P:/deps/sdl2-vita-install/lib
+includedir=P:/deps/sdl2-vita-install/include
+
+Name: SDL2_sound
+Description: Sound library for Simple DirectMedia Layer
+Version: 2.0.5
+Requires: sdl2
+Libs: -L${libdir} -lSDL2_sound
+Cflags: -I${includedir}/SDL2
+Libs.private: 

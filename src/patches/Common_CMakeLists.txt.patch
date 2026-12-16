@@ -1,0 +1,20 @@
+﻿git : warning: in the working copy of 'P:\deps\ags-3.6.3\Common\CMakeLists.txt', LF will be replaced by CRLF the next t
+ime Git touches it
+所在位置 行:26 字符: 10
++     $d = git diff --no-index --unified=3 -- "$a" "$b" 2>&1
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'P:\src\ags-vita\Common\CMakeLists.txt', LF will be replaced by CRLF the next time Git 
+touches it
+diff --git "a/P:\\deps\\ags-3.6.3\\Common\\CMakeLists.txt" "b/P:\\src\\ags-vita\\Common\\CMakeLists.txt"
+index 8fedf77..010c9ff 100644
+--- "a/P:\\deps\\ags-3.6.3\\Common\\CMakeLists.txt"
++++ "b/P:\\src\\ags-vita\\Common\\CMakeLists.txt"
+@@ -1,4 +1,4 @@
+-include(TestBigEndian)
++﻿include(TestBigEndian)
+ include(CheckFseeko)
+ 
+ add_library(common STATIC EXCLUDE_FROM_ALL)

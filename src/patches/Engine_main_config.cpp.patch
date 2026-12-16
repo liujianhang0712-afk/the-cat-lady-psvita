@@ -1,0 +1,28 @@
+﻿git : warning: in the working copy of 'P:\deps\ags-3.6.3\Engine\main\config.cpp', LF will be replaced by CRLF the next 
+time Git touches it
+所在位置 行:26 字符: 10
++     $d = git diff --no-index --unified=3 -- "$a" "$b" 2>&1
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'P:\src\ags-vita\Engine\main\config.cpp', LF will be replaced by CRLF the next time Git
+ touches it
+diff --git "a/P:\\deps\\ags-3.6.3\\Engine\\main\\config.cpp" "b/P:\\src\\ags-vita\\Engine\\main\\config.cpp"
+index 4d93593..db52ed5 100644
+--- "a/P:\\deps\\ags-3.6.3\\Engine\\main\\config.cpp"
++++ "b/P:\\src\\ags-vita\\Engine\\main\\config.cpp"
+@@ -258,6 +258,13 @@ void config_defaults(GameSetup &setup)
+ {
+ #if AGS_PLATFORM_OS_WINDOWS
+     setup.Display.DriverID = "D3D9";
++#elif AGS_PLATFORM_OS_VITA
++    // Vita has no OpenGL renderer at all (AGS_HAS_OPENGL is 0 there and the
++    // engine is built without glad). The generic non-Windows default below is
++    // "OGL", which would make create_gfx_driver() fail outright whenever no
++    // acsetup.cfg is present and leave the app with no usable graphics driver.
++    // Use the software renderer, presented by SDL2's native "VITA gxm" layer.
++    setup.Display.DriverID = "Software";
+ #else
+     setup.Display.DriverID = "OGL";
+ #endif

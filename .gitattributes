@@ -1,0 +1,14 @@
+# Normalize line endings in the repository; check out with native CRLF on Windows.
+* text=auto
+
+# Binary files that must never be line-ending converted.
+*.a binary
+*.so binary
+*.dll binary
+*.exe binary
+*.png binary
+*.jpg binary
+*.gz binary
+*.xz binary
+*.bz2 binary
+*.zip binary

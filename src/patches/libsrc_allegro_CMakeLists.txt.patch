@@ -1,0 +1,29 @@
+﻿git : warning: in the working copy of 'P:\deps\ags-3.6.3\libsrc\allegro\CMakeLists.txt', LF will be replaced by CRLF th
+e next time Git touches it
+所在位置 行:26 字符: 10
++     $d = git diff --no-index --unified=3 -- "$a" "$b" 2>&1
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'P:\src\ags-vita\libsrc\allegro\CMakeLists.txt', LF will be replaced by CRLF the next t
+ime Git touches it
+diff --git "a/P:\\deps\\ags-3.6.3\\libsrc\\allegro\\CMakeLists.txt" "b/P:\\src\\ags-vita\\libsrc\\allegro\\CMakeLists.txt"
+index 1a80ff4..1153af9 100644
+--- "a/P:\\deps\\ags-3.6.3\\libsrc\\allegro\\CMakeLists.txt"
++++ "b/P:\\src\\ags-vita\\libsrc\\allegro\\CMakeLists.txt"
+@@ -160,6 +160,14 @@ elseif (${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
+     set(ALLEGRO_MACOSX TRUE)
+ elseif (${CMAKE_SYSTEM_NAME} MATCHES "FreeBSD")
+     set(ALLEGRO_UNIX TRUE)
++elseif (VITA)
++    # PlayStation Vita. AGS only needs Allegro's software bitmap/blitter core,
++    # so we take the "unix" file handling path (src/unix/ufile.c) and never
++    # build any graphics/input driver. No Allegro driver symbols are
++    # referenced by AGS (verified by audit), hence no driver sources are added.
++    set(ALLEGRO_UNIX TRUE)
++    set(ALLEGRO_VITA TRUE)
++    set(ALLEGRO_USE_CONSTRUCTOR ON)
+ else ()
+     message(FATAL_ERROR "Unsupported system: ${CMAKE_SYSTEM_NAME}")
+ endif ()

@@ -1,0 +1,478 @@
+//=============================================================================
+//
+// Adventure Game Studio (AGS)
+//
+// Copyright (C) 1999-2011 Chris Jones and 2011-2026 various contributors
+// The full list of copyright holders can be found in the Copyright.txt
+// file, which is part of this source code distribution.
+//
+// The AGS source code is provided under the Artistic License 2.0.
+// A copy of this license can be found in the file License.txt and at
+// https://opensource.org/license/artistic-2-0/
+//
+//=============================================================================
+//
+// Software graphics factory, draws raw bitmaps onto a virtual screen,
+// converts to SDL_Texture and finally presents with SDL_Renderer.
+//
+// TODO: replace nearest-neighbour software filter with SDL's own accelerated
+// scaling, maybe add more filter types if SDL renderer supports them.
+// Only keep Hqx filter as a software option (might need to change how the 
+// filter code works).
+//
+//=============================================================================
+#ifndef __AGS_EE_GFX__ALI3DSW_H
+#define __AGS_EE_GFX__ALI3DSW_H
+#include <memory>
+#include <SDL.h>
+#include "platform/platform.h"
+#include "gfx/bitmap.h"
+#include "gfx/ddb.h"
+#include "gfx/gfxdriverfactorybase.h"
+#include "gfx/gfxdriverbase.h"
+
+namespace AGS
+{
+namespace Engine
+{
+namespace ALSW
+{
+
+class SDLRendererGfxFilter;
+using AGS::Common::Bitmap;
+
+class ALSoftwareBitmap : public BaseDDB
+{
+public:
+    uint32_t GetRefID() const override { return UINT32_MAX /* not supported */; }
+
+    // Tells if this DDB has an actual render data assigned to it.
+    bool IsValid() const override { return _bmp != nullptr; }
+    // Attaches new texture data, sets basic render rules
+    void AttachData(std::shared_ptr<Texture> txdata, int txflags) override { /* not supported */ }
+    // Detach any internal texture data from this DDB, make this an empty object
+    void DetachData() override { _bmp = nullptr; }
+
+    // Software renderer expects DDBs to have tint already applied
+    void SetLightLevel(int /*lightLevel*/) override { }
+    void SetTint(int /*red*/, int /*green*/, int /*blue*/, int /*tintSaturation*/) override { }
+
+    ALSoftwareBitmap() = default;
+
+    ALSoftwareBitmap(int width, int height, int color_depth, int txflags)
+    {
+        _size = Size(width, height);
+        _scaledSize = _size;
+        _colDepth = color_depth;
+        _txFlags = txflags;
+    }
+
+    ALSoftwareBitmap(Bitmap *bmp, int txflags)
+    {
+        _bmp = bmp;
+        _size = bmp->GetSize();
+        _scaledSize = _size;
+        _colDepth = bmp->GetColorDepth();
+        _txFlags = txflags;
+    }
+
+    ~ALSoftwareBitmap() override = default;
+
+    Bitmap *GetBitmap() const
+    {
+        return _bmp;
+    }
+
+    void SetBitmap(Bitmap *bmp, bool has_alpha)
+    {
+        _bmp = bmp;
+        _size = bmp->GetSize();
+        _colDepth = bmp->GetColorDepth();
+        SetHasAlpha(has_alpha);
+#if AGS_PLATFORM_OS_VITA
+        // Content may have changed, so the opacity scan has to be redone.
+        _opaqueState = 0;
+#endif
+    }
+
+#if AGS_PLATFORM_OS_VITA
+    // Classify the source image's alpha channel:
+    //   0 = unknown / not 32bpp
+    //   1 = mixed (needs real per-pixel blending)
+    //   2 = every pixel alpha == 255  (blend is an identity; a copy is exact)
+    //   3 = every pixel alpha == 0    (blend is an identity; drawing nothing is exact)
+    //
+    // Used to avoid full-screen alpha passes that cannot change a single pixel.
+    // The scan runs once per image content and the result is cached, because it
+    // is O(pixels) and would otherwise cost more than the blend it replaces.
+    int SourceOpacityClass()
+    {
+        if (_opaqueState == 0)
+        {
+            _opaqueState = 0;
+            int cls = 1;
+            if (_bmp && _bmp->GetColorDepth() == 32)
+            {
+                const int w = _bmp->GetWidth();
+                const int h = _bmp->GetHeight();
+                const size_t pitch = (size_t)_bmp->GetPitch();
+                const unsigned char *row = _bmp->GetData();
+                if (!row)
+                {
+                    _opaqueState = 1;
+                    return 1;
+                }
+                bool any_opaque = false, any_zero = false, any_mixed = false;
+                for (int y = 0; y < h && !any_mixed; ++y, row += pitch)
+                {
+                    const unsigned char *px = row;
+                    for (int x = 0; x < w; ++x, px += 4)
+                    {
+                        const unsigned char a = px[3];
+                        if (a == 255)      any_opaque = true;
+                        else if (a == 0)   any_zero = true;
+                        else { any_mixed = true; break; }
+                    }
+                }
+                if (any_mixed)
+                    cls = 1;
+                else if (any_opaque)   // all 255 (a zero-only image sets any_zero)
+                    cls = any_zero ? 1 : 2;
+                else if (any_zero)
+                    cls = 3;
+                else
+                    cls = 1;
+            }
+            _opaqueState = (unsigned char)cls;
+            return cls;
+        }
+        return (int)_opaqueState;
+    }
+
+    // Diagnostic: sample the alpha channel and report how it is distributed.
+    unsigned int ProbeAlphaStats(int &total, int &opaque_px, int &zero_px, int &other_px)
+    {
+        total = opaque_px = zero_px = other_px = 0;
+        if (!_bmp || _bmp->GetColorDepth() != 32)
+            return 0;
+        const int w = _bmp->GetWidth();
+        const int h = _bmp->GetHeight();
+        const size_t pitch = (size_t)_bmp->GetPitch();
+        const unsigned char *row = _bmp->GetData();
+        if (!row)
+            return 0;
+        // Sample every 16th row to keep this cheap.
+        for (int y = 0; y < h; y += 16, row += pitch * 16)
+        {
+            const unsigned char *px = row;
+            for (int x = 0; x < w; ++x, px += 4)
+            {
+                total++;
+                if (px[3] == 255)      opaque_px++;
+                else if (px[3] == 0)   zero_px++;
+                else                   other_px++;
+            }
+        }
+        return 1;
+    }
+#endif
+
+private:
+    // TODO: should have shared ptr here, but will require a lot of changes in the engine
+    Bitmap *_bmp = nullptr;
+#if AGS_PLATFORM_OS_VITA
+    unsigned char _opaqueState = 0; // 0 unknown, 1 not opaque, 2 fully opaque
+#endif
+};
+
+
+class SDLRendererGfxModeList : public IGfxModeList
+{
+public:
+    SDLRendererGfxModeList(const std::vector<DisplayMode> &modes)
+        : _modes(modes)
+    {
+    }
+
+    int GetModeCount() const override
+    {
+        return _modes.size();
+    }
+
+    bool GetMode(int index, DisplayMode &mode) const override
+    {
+        if (index >= 0 && (size_t)index < _modes.size())
+        {
+            mode = _modes[index];
+            return true;
+        }
+        return false;
+    }
+
+private:
+    std::vector<DisplayMode> _modes;
+};
+
+
+typedef SpriteDrawListEntry<ALSoftwareBitmap> ALDrawListEntry;
+// Software renderer's sprite batch
+struct ALSpriteBatch
+{
+    uint32_t ID = 0u;
+    // Clipping viewport, also used as a destination for blitting optional Surface;
+    // in *relative* coordinates to parent surface.
+    Rect Viewport;
+    // Optional model transformation, to be applied to each sprite
+    SpriteTransform Transform;
+    // Intermediate surface which will be drawn upon and transformed if necessary
+    std::shared_ptr<Bitmap> Surface;
+    // Whether surface is a parent surface's region (e.g. virtual screen)
+    bool IsParentRegion = false;
+    // Tells whether the surface is treated as opaque or transparent
+    bool Opaque = false;
+};
+typedef std::vector<ALSpriteBatch> ALSpriteBatches;
+
+
+class SDLRendererGraphicsDriver : public GraphicsDriverBase
+{
+public:
+    SDLRendererGraphicsDriver();
+    ~SDLRendererGraphicsDriver() override;
+
+    ///////////////////////////////////////////////////////
+    // Identification
+    //
+    // Gets graphic driver's identifier
+    const char *GetDriverID() override { return "Software"; }
+    // Gets graphic driver's "friendly name"
+    const char *GetDriverName() override { return "SDL 2D Software renderer"; }
+
+    ///////////////////////////////////////////////////////
+    // Attributes
+    //
+    // Tells if this gfx driver has to redraw whole scene each time
+    bool RequiresFullRedrawEachFrame() override { return false; }
+    // Tells if this gfx driver uses GPU to transform sprites
+    bool HasAcceleratedTransform() override { return false; }
+    // Tells if this gfx driver draws on a virtual screen before rendering on real screen.
+    bool UsesMemoryBackBuffer() override { return true; }
+    // Tells if this gfx driver requires releasing render targets
+    // in case of display mode change or reset.
+    bool ShouldReleaseRenderTargets() override { return false; }
+
+    ///////////////////////////////////////////////////////
+    // Mode initialization
+    //
+    // Initialize given display mode
+    bool SetDisplayMode(const DisplayMode &mode) override;
+    // Updates previously set display mode, accomodating to the new screen size
+    void UpdateDeviceScreen(const Size &screen_sz) override;
+    // Set the size of the native image size
+    bool SetNativeResolution(const GraphicResolution &native_res) override;
+    // Set game render frame and translation
+    bool SetRenderFrame(const Rect &dst_rect) override;
+    // Report which display's color depth option is best suited for the given native color depth
+    int  GetDisplayDepthForNativeDepth(int native_color_depth) const override;
+    // Gets a list of supported fullscreen display modes
+    IGfxModeList *GetSupportedModeList(int display_index, int color_depth) override;
+    // Tells if the given display mode supported
+    bool IsModeSupported(const DisplayMode &mode) override;
+    // Gets currently set scaling filter
+    PGfxFilter GetGraphicsFilter() const override;
+
+    typedef std::shared_ptr<SDLRendererGfxFilter> PSDLRenderFilter;
+    void SetGraphicsFilter(PSDLRenderFilter filter);
+    void UnInit();
+
+    ///////////////////////////////////////////////////////
+    // Miscelaneous setup
+    //
+    // Tells if the renderer supports toggling vsync after initializing the display mode.
+    bool DoesSupportVsyncToggle() override { return (SDL_VERSION_ATLEAST(2, 0, 18)) && _capsVsync; }
+    // Enables or disables rendering mode that draws sprite list directly into
+    // the final resolution, as opposed to drawing to native-resolution buffer
+    // and scaling to final frame.
+    void RenderSpritesAtScreenResolution(bool /*enabled*/) override { }
+    // Enables or disables a smooth sprite scaling mode
+    void UseSmoothScaling(bool /*enabled*/) override { }
+    // Tells if driver supports gamma control
+    bool SupportsGammaControl() override;
+    // Sets gamma level
+    void SetGamma(int newGamma) override;
+
+    ///////////////////////////////////////////////////////
+    // Texture management
+    //
+    // Gets closest recommended bitmap format (currently - only color depth) for the given original format.
+    int  GetCompatibleBitmapFormat(int color_depth) override;
+    // Returns available texture memory in bytes, or 0 if this query is not supported
+    uint64_t GetAvailableTextureMemory() override { return 0; /* not using textures for sprites anyway */ }
+    // Creates a "raw" DDB, without pixel initialization.
+    IDriverDependantBitmap *CreateDDB() override;
+    // Creates a DDB with a clear texture of certain resolution
+    IDriverDependantBitmap *CreateDDB(int width, int height, int color_depth, int txflags) override;
+    // Create DDB using preexisting texture data
+    IDriverDependantBitmap *CreateDDB(std::shared_ptr<Texture> txdata, int txflags) override
+        { return nullptr; /* not supported */ }
+    // Creates DDB, initializes from the given bitmap.
+    IDriverDependantBitmap* CreateDDBFromBitmap(const Bitmap *bitmap, int txflags) override;
+    // Creates DDB intended to be used as a render target (allow render other DDBs on it).
+    IDriverDependantBitmap* CreateRenderTargetDDB(int width, int height, int color_depth, int txflags) override;
+    // Updates DBB using the given bitmap
+    void UpdateDDBFromBitmap(IDriverDependantBitmap *ddb, const Bitmap *bitmap, bool has_alpha) override;
+    // Destroy the DDB; note that this does not dispose the texture unless there's no more refs to it
+    void DestroyDDB(IDriverDependantBitmap* ddb) override;
+
+    // Create texture data with the given parameters
+    Texture *CreateTexture(int, int, int, int) override { return nullptr; /* not supported */}
+    // Create texture and initialize its pixels from the given bitmap; optionally assigns a ID
+    Texture *CreateTexture(const Bitmap*, int) override { return nullptr; /* not supported */ }
+    // Update texture data from the given bitmap
+    void UpdateTexture(Texture *txdata, const Bitmap*, bool, bool) override { /* not supported */}
+    // Retrieve shared texture object from the given DDB
+    std::shared_ptr<Texture> GetTexture(IDriverDependantBitmap *ddb) override { return nullptr; /* not supported */ }
+
+    ///////////////////////////////////////////////////////
+    // Preparing a scene
+    //
+    // Adds sprite to the active batch, providing its left-top corner position
+    void DrawSprite(int x, int y, IDriverDependantBitmap *ddb) override;
+    // Adds a render event, which runs a callback with the given parameters, to the active batch
+    void AddRenderEvent(int evt, int param) override;
+    // Adds fade overlay fx to the active batch
+    void SetScreenFade(int red, int green, int blue) override;
+    // Adds tint overlay fx to the active batch
+    void SetScreenTint(int red, int green, int blue) override;
+    // Sets stage screen parameters for the current batch.
+    void SetStageScreen(const Size &sz, int x = 0, int y = 0) override;
+    // Redraw last draw lists, optionally filtering specific batches
+    void RedrawLastFrame(uint32_t /*batch_skip_filter*/) override
+    {
+        // we already have a last frame on a virtual screen,
+        // but batch skipping is currently not supported
+    }
+
+    ///////////////////////////////////////////////////////
+    // Rendering and presenting
+    // 
+    // Clears the screen rectangle. The coordinates are expected in the **native game resolution**.
+    void ClearRectangle(int x1, int y1, int x2, int y2, RGB *colorToUse) override;
+    // Renders draw lists and presents to screen.
+    void Render() override;
+    // Renders and presents with additional final offset and flip.
+    void Render(int xoff, int yoff, Common::GraphicFlip flip) override;
+    // Renders draw lists onto the provided texture.
+    void Render(IDriverDependantBitmap *target) override;
+    // Renders draw lists to backbuffer, but does not call present.
+    void RenderToBackBuffer() override;
+
+    ///////////////////////////////////////////////////////
+    // Additional operations
+    //
+    // Copies contents of the game screen into the DDB
+    void GetCopyOfScreenIntoDDB(IDriverDependantBitmap *target, uint32_t batch_skip_filter = 0u) override;
+    // Copies contents of the last rendered game frame into bitmap using simple blit or pixel copy.
+    bool GetCopyOfScreenIntoBitmap(Bitmap *destination, const Rect *src_rect, bool at_native_res,
+        GraphicResolution *want_fmt, uint32_t batch_skip_filter = 0u) override;
+    // Returns the virtual screen. Will return NULL if renderer does not support memory backbuffer.
+    Bitmap *GetMemoryBackBuffer() override;
+    // Sets custom backbuffer bitmap to render to.
+    void SetMemoryBackBuffer(Bitmap *backBuffer) override;
+    // Returns memory backbuffer for the current rendering stage (or base virtual screen if called outside of render pass).
+    Bitmap *GetStageBackBuffer(bool mark_dirty) override;
+    // Sets custom backbuffer bitmap to render current render stage to.
+    void SetStageBackBuffer(Bitmap *backBuffer) override;
+    // Retrieves 3 transform matrixes for the current rendering stage: world (model), view and projection.
+    bool GetStageMatrixes(RenderMatrixes &/*rm*/) override { return false; /* not supported */ }
+
+protected:
+    bool SetVsyncImpl(bool vsync, bool &vsync_res) override;
+    size_t GetLastDrawEntryIndex() override { return _spriteList.size(); }
+
+private:
+    ///////////////////////////////////////////////////////
+    // Mode initialization: implementation
+    //
+    // Use gfx filter to create a new virtual screen
+    void CreateVirtualScreen();
+    void DestroyVirtualScreen();
+    // Unset parameters and release resources related to the display mode
+    void ReleaseDisplayMode();
+
+    ///////////////////////////////////////////////////////
+    // Preparing a scene: implementation
+    //
+    void InitSpriteBatch(size_t index, const SpriteBatchDesc &desc) override;
+    void ResetAllBatches() override;
+
+    ///////////////////////////////////////////////////////
+    // Rendering and presenting: implementation
+    //
+    // Renders single sprite batch on the precreated surface
+    size_t RenderSpriteBatch(const ALSpriteBatch &batch, size_t from, Common::Bitmap *surface, int surf_offx, int surf_offy);
+    // Copy raw screen bitmap pixels to the SDL texture
+    void BlitToTexture();
+    // Render SDL texture on screen
+    void Present(int xoff = 0, int yoff = 0, Common::GraphicFlip flip = Common::kFlip_None);
+
+
+    PSDLRenderFilter _filter;
+
+    bool _hasGamma = false;
+    Uint16 _defaultGammaRed[256]{};
+    Uint16 _defaultGammaGreen[256]{};
+    Uint16 _defaultGammaBlue[256]{};
+    int _gamma = 100;
+
+    SDL_Renderer *_renderer = nullptr;
+    SDL_Texture *_screenTex = nullptr;
+    bool _isDirectX = false; // records if created DirectX based renderer
+    int _fullscreenDisplay = -1; // a display where exclusive fullscreen was created
+    // BITMAP struct for wrapping screen texture locked pixels, so that we may use blit()
+    BITMAP *_fakeTexBitmap = nullptr;
+    unsigned char *_lastTexPixels = nullptr;
+    int _lastTexPitch = -1;
+
+    // Original virtual screen created and managed by the renderer.
+    std::unique_ptr<Bitmap> _origVirtualScreen;
+    // Current virtual screen bitmap; may be either pointing to _origVirtualScreen,
+    // or provided by external user (for example - plugin).
+    // Its pixels are copied to the video texture to be presented by SDL_Renderer.
+    Bitmap *virtualScreen;
+    // Stage screen meant for particular rendering stages, may be referencing
+    // actual virtual screen or separate bitmap of different size that is
+    // blitted to virtual screen at the stage finalization.
+    Bitmap *_stageVirtualScreen;
+    int _tint_red, _tint_green, _tint_blue;
+
+    // Sprite batches (parent scene nodes)
+    ALSpriteBatches _spriteBatches;
+    // List of sprites to render
+    std::vector<ALDrawListEntry> _spriteList;
+};
+
+
+class SDLRendererGraphicsFactory : public GfxDriverFactoryBase<SDLRendererGraphicsDriver, SDLRendererGfxFilter>
+{
+public:
+    ~SDLRendererGraphicsFactory() override;
+
+    size_t               GetFilterCount() const override;
+    const GfxFilterInfo *GetFilterInfo(size_t index) const override;
+    String               GetDefaultFilterID() const override;
+
+    static SDLRendererGraphicsFactory *GetFactory();
+
+private:
+    SDLRendererGraphicsDriver *EnsureDriverCreated() override;
+    SDLRendererGfxFilter      *CreateFilter(const String &id) override;
+
+    static SDLRendererGraphicsFactory *_factory;
+};
+
+} // namespace ALSW
+} // namespace Engine
+} // namespace AGS
+
+#endif // __AGS_EE_GFX__ALI3DSW_H

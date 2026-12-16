@@ -1,0 +1,47 @@
+﻿git : warning: in the working copy of 'P:\deps\ags-3.6.3\Common\util\path.cpp', LF will be replaced by CRLF the next ti
+me Git touches it
+所在位置 行:26 字符: 10
++     $d = git diff --no-index --unified=3 -- "$a" "$b" 2>&1
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'P:\src\ags-vita\Common\util\path.cpp', LF will be replaced by CRLF the next time Git t
+ouches it
+diff --git "a/P:\\deps\\ags-3.6.3\\Common\\util\\path.cpp" "b/P:\\src\\ags-vita\\Common\\util\\path.cpp"
+index 198750d..c0a9b9b 100644
+--- "a/P:\\deps\\ags-3.6.3\\Common\\util\\path.cpp"
++++ "b/P:\\src\\ags-vita\\Common\\util\\path.cpp"
+@@ -148,9 +148,9 @@ bool IsRelativePath(const String &path)
+     if (path[0] == '.' )
+         return true;
+ 
+-    // Filenames that contain a device separator (DOS/Windows)
+-    // or start with a '/' (Unix) are considered absolute.
+-#if AGS_PLATFORM_OS_WINDOWS
++    // Filenames that contain a device separator (DOS/Windows, and PlayStation
++    // Vita device paths like "ux0:") or start with a '/' (Unix) are absolute.
++#if AGS_PLATFORM_OS_WINDOWS || AGS_PLATFORM_OS_VITA
+    if (path.FindChar(PATH_DEVICE_SEPARATOR) != String::NoIndex)
+       return false;
+ #endif
+@@ -209,6 +209,19 @@ String MakeAbsolutePath(const String &path)
+     {
+         return "";
+     }
++#if AGS_PLATFORM_OS_VITA
++    // Vita device paths ("ux0:data/...", "app0:/...") cannot be resolved by
++    // canonicalize_filename(), which only understands POSIX and Windows forms.
++    // Feeding it a "ux0:..." path made it emit a cwd-relative result, which was
++    // then concatenated onto ResPaths.DataDir and produced nonsense such as
++    // "app0:/ux0:data/TheCatLady/game/...". Device paths are already absolute.
++    if (!IsRelativePath(path))
++    {
++        String vita_path = path;
++        FixupPath(vita_path);
++        return vita_path;
++    }
++#endif
+     // canonicalize_filename treats "." as "./." (file in working dir)
+     String abs_path = path == "." ? "./" : path;
+     char buf[MAX_PATH_SZ];

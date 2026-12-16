@@ -1,0 +1,712 @@
+//=============================================================================
+//
+// Adventure Game Studio (AGS)
+//
+// Copyright (C) 1999-2011 Chris Jones and 2011-2026 various contributors
+// The full list of copyright holders can be found in the Copyright.txt
+// file, which is part of this source code distribution.
+//
+// The AGS source code is provided under the Artistic License 2.0.
+// A copy of this license can be found in the file License.txt and at
+// https://opensource.org/license/artistic-2-0/
+//
+//=============================================================================
+#include "util/compress.h"
+#include <cstring>
+#include <stdlib.h>
+#include <stdio.h>
+#include <vector>
+#include <miniz.h>
+#if AGS_PLATFORM_ENDIAN_BIG
+#include "util/bbop.h"
+#endif
+#include "util/lzw.h"
+#include "util/memory.h"
+#include "util/memory_compat.h"
+#include "util/memorystream.h"
+
+// Temporary solution for not adding Allegro dependency
+#ifndef ALLEGRO_PALETTE_H
+struct RGB
+{
+    unsigned char r, g, b, a;
+};
+#endif
+
+namespace AGS
+{
+namespace Common
+{
+
+//-----------------------------------------------------------------------------
+// RLE
+//-----------------------------------------------------------------------------
+
+static void cpackbitl(const uint8_t *line, size_t size, Stream *out)
+{
+    size_t cnt = 0;               // bytes encoded
+
+    while (cnt < size) {
+        // IMPORTANT: the algorithm below requires signed operations
+        int i = static_cast<int32_t>(cnt);
+        int j = i + 1;
+        int jmax = i + 126;
+        if (static_cast<uint32_t>(jmax) >= size)
+            jmax = size - 1;
+
+        if (static_cast<uint32_t>(i) == size - 1) { //......last byte alone
+            out->WriteInt8(0);
+            out->WriteInt8(line[i]);
+            cnt++;
+
+        } else if (line[i] == line[j]) {    //....run
+            while ((j < jmax) && (line[j] == line[j + 1]))
+            j++;
+     
+            out->WriteInt8(i - j);
+            out->WriteInt8(line[i]);
+            cnt += j - i + 1;
+
+        } else {                    //.............................sequence
+            while ((j < jmax) && (line[j] != line[j + 1]))
+            j++;
+
+            out->WriteInt8(j - i);
+            out->Write(line + i, j - i + 1);
+            cnt += j - i + 1;
+
+        }
+    } // end while
+}
+
+static void cpackbitl16(const uint16_t *line, size_t size, Stream *out)
+{
+    size_t cnt = 0;               // bytes encoded
+
+    while (cnt < size) {
+        // IMPORTANT: the algorithm below requires signed operations
+        int i = cnt;
+        int j = i + 1;
+        int jmax = i + 126;
+        if (static_cast<uint32_t>(jmax) >= size)
+            jmax = size - 1;
+
+        if (static_cast<uint32_t>(i) == size - 1) { //......last byte alone
+            out->WriteInt8(0);
+            out->WriteInt16(line[i]);
+            cnt++;
+
+        } else if (line[i] == line[j]) {    //....run
+            while ((j < jmax) && (line[j] == line[j + 1]))
+            j++;
+     
+            out->WriteInt8(i - j);
+            out->WriteInt16(line[i]);
+            cnt += j - i + 1;
+
+        } else {                    //.............................sequence
+            while ((j < jmax) && (line[j] != line[j + 1]))
+            j++;
+
+            out->WriteInt8(j - i);
+            out->WriteArray(line + i, j - i + 1, 2);
+            cnt += j - i + 1;
+
+        }
+    } // end while
+}
+
+static void cpackbitl32(const uint32_t *line, size_t size, Stream *out)
+{
+    size_t cnt = 0;               // bytes encoded
+
+    while (cnt < size) {
+        // IMPORTANT: the algorithm below requires signed operations
+        int i = cnt;
+        int j = i + 1;
+        int jmax = i + 126;
+        if (static_cast<uint32_t>(jmax) >= size)
+            jmax = size - 1;
+
+        if (static_cast<uint32_t>(i) == size - 1) { //......last byte alone
+            out->WriteInt8(0);
+            out->WriteInt32(line[i]);
+            cnt++;
+
+        } else if (line[i] == line[j]) {    //....run
+            while ((j < jmax) && (line[j] == line[j + 1]))
+            j++;
+     
+            out->WriteInt8(i - j);
+            out->WriteInt32(line[i]);
+            cnt += j - i + 1;
+
+        } else {                    //.............................sequence
+            while ((j < jmax) && (line[j] != line[j + 1]))
+            j++;
+
+            out->WriteInt8(j - i);
+            out->WriteArray(line + i, j - i + 1, 4);
+            cnt += j - i + 1;
+
+        }
+    } // end while
+}
+
+static int cunpackbitl(uint8_t *line, size_t size, Stream *in)
+{
+    size_t n = 0;                  // number of bytes decoded
+
+    while (n < size) {
+        int ix = in->ReadByte();     // get index byte
+        if (ix < 0)
+            return -1;
+
+        signed char cx = static_cast<signed char>(ix);
+        if (cx == -128)
+            cx = 0;
+
+        if (cx < 0) {                //.............run
+            size_t count = static_cast<size_t>(1 - cx);
+            int ch = in->ReadByte();
+            if (ch < 0)
+                return -1;
+            if (n + count > size) {
+                memset(line + n, ch, size - n);
+                return -1;
+            }
+            memset(line + n, ch, count);
+            n += count;
+        } else {                     //.....................seq
+            size_t count = static_cast<size_t>(cx + 1);
+            if (n + count > size) {
+                in->Read(line + n, size - n);
+                return -1;
+            }
+            in->Read(line + n, count);
+            n += count;
+        }
+    }
+
+    return 0;
+}
+
+static int cunpackbitl16(uint16_t *line, size_t size, Stream *in)
+{
+    size_t n = 0;                  // number of bytes decoded
+
+    while (n < size) {
+        int ix = in->ReadByte();     // get index byte
+
+        signed char cx = ix;
+        if (cx == -128)
+            cx = 0;
+
+        if (cx < 0) {                //.............run
+            int i = 1 - cx;
+            unsigned short ch = in->ReadInt16();
+            while (i--) {
+            // test for buffer overflow
+            if (n >= size)
+                return -1;
+
+            line[n++] = ch;
+            }
+        } else {                     //.....................seq
+            int i = cx + 1;
+            while (i--) {
+            // test for buffer overflow
+            if (n >= size)
+                return -1;
+
+            line[n++] = in->ReadInt16();
+            }
+        }
+    }
+
+    return 0;
+}
+
+static int cunpackbitl32(uint32_t *line, size_t size, Stream *in)
+{
+    size_t n = 0;                  // number of bytes decoded
+
+    while (n < size) {
+        int ix = in->ReadByte();     // get index byte
+
+        signed char cx = ix;
+        if (cx == -128)
+            cx = 0;
+
+        if (cx < 0) {                //.............run
+            int i = 1 - cx;
+            unsigned int ch = in->ReadInt32();
+            while (i--) {
+            // test for buffer overflow
+            if (n >= size)
+                return -1;
+
+            line[n++] = ch;
+            }
+        } else {                     //.....................seq
+            int i = cx + 1;
+            while (i--) {
+            // test for buffer overflow
+            if (n >= size)
+                return -1;
+
+            line[n++] = (unsigned int)in->ReadInt32();
+            }
+        }
+    }
+
+    return 0;
+}
+
+bool rle_compress(const uint8_t *data, size_t data_sz, int image_bpp, Stream *out)
+{
+    switch (image_bpp)
+    {
+    case 1: cpackbitl(data, data_sz, out); break;
+    case 2: cpackbitl16(reinterpret_cast<const uint16_t*>(data), data_sz / sizeof(uint16_t), out); break;
+    case 4: cpackbitl32(reinterpret_cast<const uint32_t*>(data), data_sz / sizeof(uint32_t), out); break;
+    default: assert(0); break;
+    }
+    return true;
+}
+
+bool rle_decompress(uint8_t *data, size_t data_sz, int image_bpp, Stream *in)
+{
+    switch (image_bpp)
+    {
+    case 1: cunpackbitl(data, data_sz, in); break;
+    case 2: cunpackbitl16(reinterpret_cast<uint16_t*>(data), data_sz / sizeof(uint16_t), in); break;
+    case 4: cunpackbitl32(reinterpret_cast<uint32_t*>(data), data_sz / sizeof(uint32_t), in); break;
+    default: assert(0); break;
+    }
+    return true;
+}
+
+bool rle_decompress_mem(uint8_t *data, size_t data_sz, int image_bpp, const uint8_t *src, size_t src_sz)
+{
+    const uint8_t *p = src;
+    const uint8_t *end = src + src_sz;
+    if (image_bpp == 1)
+    {
+        size_t n = 0;
+        while (n < data_sz && p < end)
+        {
+            signed char cx = static_cast<signed char>(*p++);
+            if (cx == -128) cx = 0;
+            if (cx < 0)
+            {
+                if (p >= end) break;
+                size_t count = static_cast<size_t>(1 - cx);
+                uint8_t ch = *p++;
+                if (n + count > data_sz) { memset(data + n, ch, data_sz - n); return true; }
+                memset(data + n, ch, count);
+                n += count;
+            }
+            else
+            {
+                size_t count = static_cast<size_t>(cx + 1);
+                if (static_cast<size_t>(end - p) < count) count = static_cast<size_t>(end - p);
+                if (n + count > data_sz) count = data_sz - n;
+                memcpy(data + n, p, count);
+                p += count;
+                n += count;
+            }
+        }
+        return true;
+    }
+    else if (image_bpp == 2)
+    {
+        uint16_t *line = reinterpret_cast<uint16_t*>(data);
+        const size_t size = data_sz / 2u;
+        size_t n = 0;
+        while (n < size && p < end)
+        {
+            signed char cx = static_cast<signed char>(*p++);
+            if (cx == -128) cx = 0;
+            if (cx < 0)
+            {
+                if (end - p < 2) break;
+                uint16_t ch;
+                memcpy(&ch, p, 2);
+                p += 2;
+                size_t count = static_cast<size_t>(1 - cx);
+                if (n + count > size) count = size - n;
+                for (size_t k = 0; k < count; ++k) line[n + k] = ch;
+                n += count;
+            }
+            else
+            {
+                size_t count = static_cast<size_t>(cx + 1);
+                size_t avail = static_cast<size_t>(end - p) / 2u;
+                if (count > avail) count = avail;
+                if (n + count > size) count = size - n;
+                memcpy(line + n, p, count * 2u);
+                p += count * 2u;
+                n += count;
+            }
+        }
+        return true;
+    }
+    else if (image_bpp == 4)
+    {
+        uint32_t *line = reinterpret_cast<uint32_t*>(data);
+        const size_t size = data_sz / 4u;
+        size_t n = 0;
+        while (n < size && p < end)
+        {
+            signed char cx = static_cast<signed char>(*p++);
+            if (cx == -128) cx = 0;
+            if (cx < 0)
+            {
+                if (end - p < 4) break;
+                uint32_t ch;
+                memcpy(&ch, p, 4);
+                p += 4;
+                size_t count = static_cast<size_t>(1 - cx);
+                if (n + count > size) count = size - n;
+                for (size_t k = 0; k < count; ++k) line[n + k] = ch;
+                n += count;
+            }
+            else
+            {
+                size_t count = static_cast<size_t>(cx + 1);
+                size_t avail = static_cast<size_t>(end - p) / 4u;
+                if (count > avail) count = avail;
+                if (n + count > size) count = size - n;
+                memcpy(line + n, p, count * 4u);
+                p += count * 4u;
+                n += count;
+            }
+        }
+        return true;
+    }
+    assert(0);
+    return true;
+}
+
+void save_rle_bitmap8(Stream *out, const BitmapData &bmdata, const RGB (*pal)[256])
+{
+    assert(bmdata.GetColorDepth() == 8);
+    out->WriteInt16(static_cast<uint16_t>(bmdata.GetWidth()));
+    out->WriteInt16(static_cast<uint16_t>(bmdata.GetHeight()));
+    // Pack the pixels
+    cpackbitl(bmdata.GetData(), bmdata.GetWidth() * bmdata.GetHeight(), out);
+    // Save palette
+    if (!pal)
+    { // if no pal, write dummy palette, because we have to
+        out->WriteByteCount(0, 256 * 3);
+        return;
+    }
+    const RGB *ppal = *pal;
+    for (int i = 0; i < 256; ++i)
+    {
+        out->WriteInt8(ppal[i].r);
+        out->WriteInt8(ppal[i].g);
+        out->WriteInt8(ppal[i].b);
+    }
+}
+
+PixelBuffer load_rle_bitmap8(Stream *in, RGB (*pal)[256])
+{
+    const int w = in->ReadInt16();
+    const int h = in->ReadInt16();
+    if (w <= 0 || h <= 0)
+        return {};
+
+    PixelBuffer pxbuf(w, h, kPxFmt_Indexed8);
+    if (!pxbuf)
+        return {}; // failed to allocate buffer
+    // Unpack the pixels
+    cunpackbitl(pxbuf.GetData(), w * h, in);
+    // Load or skip the palette; it's saved as 3 bytes per entry in this format
+    if (!pal)
+    {
+        in->Seek(3 * 256);
+        return pxbuf;
+    }
+    RGB *ppal = *pal;
+    for (int i = 0; i < 256; ++i)
+    {
+        ppal[i].r = in->ReadInt8();
+        ppal[i].g = in->ReadInt8();
+        ppal[i].b = in->ReadInt8();
+    }
+    return pxbuf;
+}
+
+void skip_rle_bitmap8(Stream *in)
+{
+    const int w = in->ReadInt16();
+    const int h = in->ReadInt16();
+    // Unpack the pixels into temp buf
+    std::vector<uint8_t> buf;
+    buf.resize(w * h);
+    cunpackbitl(buf.data(), w * h, in);
+    // Skip RGB palette
+    in->Seek(3 * 256);
+}
+
+
+//-----------------------------------------------------------------------------
+// LZW
+//-----------------------------------------------------------------------------
+
+bool lzw_compress(const uint8_t *data, size_t data_sz, int /*image_bpp*/, Stream *out)
+{
+    // LZW algorithm that we use fails on sequence less than 16 bytes.
+    if (data_sz < 16)
+    {
+        out->Write(data, data_sz);
+        return true;
+    }
+    Stream mem_in(std::make_unique<MemoryStream>(data, data_sz));
+    return lzwcompress(&mem_in, out);
+}
+
+bool lzw_decompress(uint8_t *data, size_t data_sz, int /*image_bpp*/, Stream *in, size_t in_sz)
+{
+    // LZW algorithm that we use fails on sequence less than 16 bytes.
+    if (data_sz < 16)
+    {
+        in->Read(data, data_sz);
+        return true;
+    }
+    std::vector<uint8_t> in_buf(in_sz);
+    in->Read(in_buf.data(), in_sz);
+    return lzwexpand(in_buf.data(), in_sz, data, data_sz);
+}
+
+void save_lzw(Stream *out, const BitmapData &bmdata, const RGB (*pal)[256])
+{
+    // First write original bitmap's info and data into the memory buffer
+    // NOTE: we must do this purely for backward compatibility with old room formats:
+    // because they also included bmp width and height into compressed data!
+    std::vector<uint8_t> membuf;
+    {
+        Stream memws(std::make_unique<VectorStream>(membuf, kStream_Write));
+        memws.WriteInt32(bmdata.GetWidth() * bmdata.GetBytesPerPixel()); // length of line of pixels
+        memws.WriteInt32(bmdata.GetHeight());
+        PixelOp::WritePixelData(bmdata, &memws);
+    }
+
+    // Open same buffer for reading, and begin writing compressed data into the output
+    Stream mem_in(std::make_unique<VectorStream>(membuf));
+    // NOTE: this format saves full RGB struct here (4 bytes, including the filler)
+    if (pal)
+        out->WriteArray(*pal, sizeof(RGB), 256);
+    else
+        out->WriteByteCount(0, sizeof(RGB) * 256);
+    out->WriteInt32((uint32_t)mem_in.GetLength());
+
+    // reserve space for compressed size
+    soff_t cmpsz_at = out->GetPosition();
+    out->WriteInt32(0);
+    lzwcompress(&mem_in, out);
+    soff_t toret = out->GetPosition();
+    out->Seek(cmpsz_at, kSeekBegin);
+    soff_t compressed_sz = (toret - cmpsz_at) - sizeof(uint32_t);
+    out->WriteInt32(static_cast<uint32_t>(compressed_sz)); // write compressed size
+    // seek back to the end of the output stream
+    out->Seek(toret, kSeekBegin);
+}
+
+PixelBuffer load_lzw(Stream *in, int dst_bpp, RGB (*pal)[256])
+{
+    if (dst_bpp <= 0)
+        return {};
+
+    // NOTE: this format saves full RGB struct here (4 bytes, including the filler)
+    if (pal)
+        in->Read(*pal, sizeof(RGB) * 256);
+    else
+        in->Seek(sizeof(RGB) * 256);
+    const size_t uncomp_sz = in->ReadInt32();
+    const size_t comp_sz = in->ReadInt32();
+    const soff_t end_pos = in->GetPosition() + comp_sz;
+
+    if (uncomp_sz < 8u || comp_sz == 0u)
+    {
+        if (in->GetPosition() != end_pos)
+            in->Seek(end_pos, kSeekBegin);
+        return {};
+    }
+
+    std::unique_ptr<uint8_t[]> inbuf(new uint8_t[comp_sz]);
+    in->Read(inbuf.get(), comp_sz);
+
+#if !AGS_PLATFORM_ENDIAN_BIG
+    PixelBuffer pxbuf;
+    std::unique_ptr<uint8_t[]> fallback_buf;
+    int parsed_src_stride = 0;
+    int parsed_height = 0;
+    uint8_t hdr[8] = {};
+
+    const bool ok = lzwexpand_with_header(inbuf.get(), comp_sz, uncomp_sz, hdr,
+        [&](const uint8_t *h, size_t &body_cap) -> uint8_t*
+        {
+            parsed_src_stride = static_cast<int>(Memory::ReadInt32LE(h));
+            parsed_height = static_cast<int>(Memory::ReadInt32LE(h + 4));
+            if (parsed_src_stride <= 0 || parsed_height <= 0 || (parsed_src_stride / dst_bpp) <= 0)
+                return nullptr;
+            pxbuf = PixelBuffer(parsed_src_stride / dst_bpp, parsed_height, ColorDepthToPixelFormat(dst_bpp * 8));
+            if (!pxbuf)
+                return nullptr;
+            if (pxbuf.GetStride() == parsed_src_stride)
+            {
+                const size_t px_bytes = static_cast<size_t>(pxbuf.GetWidth()) *
+                    static_cast<size_t>(pxbuf.GetHeight()) * static_cast<size_t>(dst_bpp);
+                body_cap = std::min<size_t>(px_bytes, uncomp_sz - 8u);
+                return pxbuf.GetData();
+            }
+            // Rare non-contiguous stride fallback
+            fallback_buf.reset(new uint8_t[uncomp_sz - 8u]);
+            body_cap = uncomp_sz - 8u;
+            return fallback_buf.get();
+        });
+
+    // Release compressed buffer immediately to minimize peak RAM.
+    inbuf.reset();
+
+    if (!ok || !pxbuf)
+    {
+        if (in->GetPosition() != end_pos)
+            in->Seek(end_pos, kSeekBegin);
+        return {};
+    }
+
+    if (fallback_buf)
+    {
+        const size_t row_bytes = static_cast<size_t>(pxbuf.GetWidth()) * static_cast<size_t>(dst_bpp);
+        for (int y = 0; y < parsed_height; ++y)
+        {
+            const size_t src_off = static_cast<size_t>(y) * static_cast<size_t>(parsed_src_stride);
+            if (src_off + row_bytes > uncomp_sz - 8u)
+                break;
+            memcpy(pxbuf.GetData() + static_cast<size_t>(y) * pxbuf.GetStride(),
+                   fallback_buf.get() + src_off, row_bytes);
+        }
+    }
+#else
+    std::unique_ptr<uint8_t[]> membuf(new uint8_t[uncomp_sz]);
+    lzwexpand(inbuf.get(), comp_sz, membuf.get(), uncomp_sz);
+    inbuf.reset();
+
+    const int src_stride = static_cast<int>(Memory::ReadInt32LE(membuf.get()));
+    const int height = static_cast<int>(Memory::ReadInt32LE(membuf.get() + 4));
+    if (src_stride <= 0 || height <= 0)
+        return {};
+
+    PixelBuffer pxbuf(src_stride / dst_bpp, height, ColorDepthToPixelFormat(dst_bpp * 8));
+    if (!pxbuf)
+        return {};
+    Stream mem_in(std::make_unique<MemoryStream>(membuf.get() + 8, uncomp_sz - 8));
+    PixelOp::ReadPixelData(pxbuf, &mem_in);
+#endif
+
+    if (in->GetPosition() != end_pos)
+        in->Seek(end_pos, kSeekBegin);
+
+    return pxbuf;
+}
+
+void skip_lzw(Stream *in)
+{
+    // NOTE: this format saves full RGB struct here (4 bytes, including the filler)
+    in->Seek(sizeof(RGB) * 256);
+    const size_t uncomp_sz = in->ReadInt32();
+    const size_t comp_sz = in->ReadInt32();
+    in->Seek(comp_sz);
+}
+
+//-----------------------------------------------------------------------------
+// Deflate
+//-----------------------------------------------------------------------------
+
+bool z_deflate(Stream* input, Stream* output)
+{
+    z_stream stream;
+    memset(&stream, 0, sizeof(stream));
+
+    int ret = deflateInit(&stream, Z_DEFAULT_COMPRESSION);
+    if (ret != Z_OK) {
+        return false;
+    }
+
+    uint8_t inbuf[1024];
+    uint8_t outbuf[1024];
+
+    stream.avail_in = input->Read(inbuf, sizeof(inbuf));
+    while (stream.avail_in > 0) {
+        stream.next_in = (Bytef*)inbuf;
+        int flush = input->EOS() ? Z_FINISH : Z_NO_FLUSH;
+
+        do {
+            stream.next_out = (Bytef*)outbuf;
+            stream.avail_out = sizeof(outbuf);
+            ret = deflate(&stream, flush);
+            assert(ret != Z_STREAM_ERROR);
+            int have = sizeof(outbuf) - stream.avail_out;
+            output->Write(outbuf, have);
+        } while (stream.avail_out == 0);
+
+        stream.avail_in = input->Read(inbuf, sizeof(inbuf));
+    }
+
+    (void)deflateEnd(&stream);
+    return true;
+}
+
+bool z_inflate(const uint8_t* src, size_t src_sz, uint8_t* dst, size_t dst_sz)
+{
+    z_stream stream;
+    memset(&stream, 0, sizeof(stream));
+
+    int ret = inflateInit(&stream);
+    if (ret != Z_OK) {
+        return false;
+    }
+
+    stream.next_in = (Bytef*)src;
+    stream.avail_in = src_sz;
+    stream.next_out = dst;
+    stream.avail_out = dst_sz;
+
+    do {
+        ret = inflate(&stream, Z_FINISH);
+        switch (ret) {
+            case Z_NEED_DICT:
+            case Z_DATA_ERROR:
+            case Z_MEM_ERROR:
+            case Z_BUF_ERROR:
+                (void)inflateEnd(&stream);
+                return false;
+            default:
+                stream.next_out = dst + (dst_sz - stream.avail_out);
+                break;
+        }
+    } while (stream.avail_out > 0);
+
+    (void)inflateEnd(&stream);
+    return true;
+}
+
+bool deflate_compress(const uint8_t* data, size_t data_sz, int /*image_bpp*/, Stream* out)
+{
+    Stream mem_in(std::make_unique<MemoryStream>(data, data_sz));
+    return z_deflate(&mem_in, out);
+}
+
+bool inflate_decompress(uint8_t* data, size_t data_sz, int /*image_bpp*/, Stream* in, size_t in_sz)
+{
+    std::vector<uint8_t> in_buf(in_sz);
+    in->Read(in_buf.data(), in_sz);
+    return z_inflate(in_buf.data(), in_sz, data, data_sz);
+}
+
+} // namespace Common
+} // namespace AGS
