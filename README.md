@@ -1,50 +1,56 @@
-# The Cat Lady — PS Vita 移植
+# The Cat Lady — PS Vita Port
+
+**English** | [中文](README.zh-CN.md)
 
 [![License: Artistic 2.0](https://img.shields.io/badge/license-Artistic%202.0-blue.svg)](License.txt)
 
-一个把 2012 年 Harvester Games 的冒险游戏 **The Cat Lady** 移植到 PS Vita 的原生移植版，
-基于开源引擎 **Adventure Game Studio 3.6.3.17** 与 SDL2（Vita GXM 渲染）。
+A native PS Vita port of **The Cat Lady** (Harvester Games, 2012), built on the
+open-source **Adventure Game Studio 3.6.3.17** engine with SDL2 (Vita GXM rendering).
 
-> **本仓库不包含任何游戏资源（美术、音频、剧情数据等）。**  
-> 你必须使用自己合法购买的 PC 版游戏数据才能运行这个移植版。  
-> The Cat Lady 与相关资源版权归 Harvester Games / Michalski 所有。
+> **This repository contains no game assets (graphics, audio, story data, etc.).**
+> You must supply the game data from your own legally purchased PC copy to run this port.
+> The Cat Lady and its assets are copyright Harvester Games / Michalski.
 
-用户安装说明（中/英）：[src/release/README.zh-CN.md](src/release/README.zh-CN.md) ·
-[src/release/README.md](src/release/README.md)
+Installation guide (English/Chinese): [src/release/README.md](src/release/README.md) ·
+[src/release/README.zh-CN.md](src/release/README.zh-CN.md)
 
-## 当前状态与测试范围
+## Status and test coverage
 
-> **注意：目前只测试了游戏开头的场景，并没有跑完全程。**
-> 后续章节、存档/读档、长流程稳定性、视频播放等均未完整验证，可能会遇到卡关、崩溃或画面/音频异常。
-> 当前版本仅在一台 PS Vita 1000 上测试过，PS Vita 2000 与 PS TV 尚未测试。
-> **目前还没有做中文汉化**，游戏内文本仍为原版（英文）；汉化版本尚未适配。
-> 欢迎在 Issues 中反馈问题（请附上场景、操作步骤与现象）。
+> **Note: only the opening scenes of the game have been tested — the game has not been played through to the end.**
+> Later chapters, saving/loading, long-session stability and video playback are not fully verified;
+> you may encounter blockers, crashes, or graphics/audio issues.
+> This version has only been tested on a single PS Vita 1000; PS Vita 2000 and PS TV are untested.
+> **Chinese localization has not been done yet** — in-game text is still the original English, and the
+> Chinese fan-translated data is not supported yet.
+> Please report problems via Issues (include the scene, steps to reproduce, and what you observed).
 
-## 目录结构
+## Repository layout
 
-| 路径 | 内容 |
+| Path | Contents |
 |---|---|
-| `src/ags-vita/` | 修改后的 AGS 3.6.3.17 引擎源码（含 Vita 后端） |
-| `src/build-vita.ps1` | 一键构建脚本：配置 → 编译 → eboot → LiveArea → VPK |
-| `src/*.py` | LiveArea 生成、VPK 校验、游戏数据分析等辅助脚本 |
-| `src/vita-acsetup.cfg` | Vita 版引擎配置模板 |
-| `deps/sdl2-vita-install/` | 预编译的 SDL2 / SDL_sound for Vita（构建依赖） |
-| `docs/` | 移植报告、决策记录、交接与调试文档 |
+| `src/ags-vita/` | Modified AGS 3.6.3.17 engine source (including the Vita backend) |
+| `src/build-vita.ps1` | One-shot build script: configure → build → eboot → LiveArea → VPK |
+| `src/*.py` | Helper scripts for LiveArea generation, VPK validation, game-data analysis, etc. |
+| `src/vita-acsetup.cfg` | Vita engine configuration template |
+| `deps/sdl2-vita-install/` | Prebuilt SDL2 / SDL_sound for Vita (build dependency) |
+| `docs/` | Port report, decision records, handoff and debugging notes |
 
-## 构建
+## Building
 
-环境：Windows + VitaSDK + CMake 3.31.6 + Ninja + Python（需 Pillow）。
-各工具版本与来源见 [docs/PORT-REPORT.md](docs/PORT-REPORT.md)。
+Requirements: Windows + VitaSDK + CMake 3.31.6 + Ninja + Python (with Pillow).
+Tool versions and sources are listed in [docs/PORT-REPORT.md](docs/PORT-REPORT.md).
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File "src\build-vita.ps1"
 ```
 
-脚本会在 `out/TheCatLady.vpk` 生成安装包。**该 VPK 不含游戏数据**，
-运行前还需按安装说明把 5 个游戏数据文件放到 Vita 的 `ux0:data/TheCatLady/game/`。
+The script produces `out/TheCatLady.vpk`. **That VPK contains no game data**;
+before running it, copy the five game-data files to `ux0:data/TheCatLady/game/`
+on the Vita as described in the installation guide.
 
-## 许可证
+## License
 
-引擎源码基于 Adventure Game Studio，采用 **Artistic License 2.0**，
-详见 [License.txt](License.txt) 与 [Copyright.txt](Copyright.txt)。
-The Cat Lady 游戏本体及其资源不属于本仓库，版权归各自权利人所有。
+The engine source is based on Adventure Game Studio and is licensed under the
+**Artistic License 2.0**; see [License.txt](License.txt) and [Copyright.txt](Copyright.txt).
+The Cat Lady itself and its assets are not part of this repository and remain the
+property of their respective rights holders.
